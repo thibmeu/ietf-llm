@@ -35,6 +35,7 @@ from typing import (
 from .annotations import ToolHints
 from .common import LOOSE, LooseStr, float_section_note, loose_str
 from .offload import offload_scan_tool, offload_tool
+from .read_cache import cached_call, lookup_cached, store_cached
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer  # pragma: no cover
@@ -95,7 +96,11 @@ def register_tool(
         note = (
             float_section_note(bound.arguments["section"]) if "section" in loose else ""
         )
-        return note + fn(*args)
+        cache_args = {
+            wire: loose_str(value) if wire in loose else value
+            for wire, value in bound.arguments.items()
+        }
+        return note + cached_call(name, cache_args, lambda: fn(*args))
 
     async def wrapper(**kwargs: Any) -> str:
         bound = signature.bind(**kwargs)
@@ -109,7 +114,16 @@ def register_tool(
         note = (
             float_section_note(bound.arguments["section"]) if "section" in loose else ""
         )
-        return note + await offload(fn, *args)
+        cache_args = {
+            wire: loose_str(value) if wire in loose else value
+            for wire, value in bound.arguments.items()
+        }
+        cache_key, hit = lookup_cached(name, cache_args)
+        if hit is not None:
+            return note + hit
+        result = await offload(fn, *args)
+        store_cached(cache_key, result)
+        return note + result
 
     wrapper.__name__ = wrapper.__qualname__ = name
     wrapper.__doc__ = fn.__doc__

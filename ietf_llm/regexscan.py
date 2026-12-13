@@ -148,13 +148,15 @@ class FileScan(TypedDict):
     complete: bool
 
 
-def _scan_file(
+def _scan_file(  # noqa: PLR0913
     path: str,
     relpath: str,
     matcher: "re.Pattern[str]",
     hits: List[Tuple[str, int, str]],
     keep: int,
     per_file_cap: Optional[int],
+    needle_bytes: Optional[bytes] = None,
+    needle_case_sensitive: bool = False,
 ) -> int:
     """Count every matching line in one file; append the first `keep` of them
     (across the whole scan) to `hits`, and no more than `per_file_cap` from
@@ -164,7 +166,9 @@ def _scan_file(
     Reads the file whole and prefilters with a single search over the entire
     text: the overwhelmingly common case is a file with no match at all, and
     one C-level scan is far cheaper than splitting a 30 KB message thread into
-    lines to check each one.
+    lines to check each one. For pure-ASCII literal patterns, prefiltering on
+    raw bytes (`needle_bytes in raw` / `raw.lower()`) skips UTF-8 decoding and
+    regex compilation overhead on every non-matching file.
 
     Counting past `keep` but not retaining is what lets the reported total stay
     honest without holding a hit per match: a one-character pattern matches
@@ -179,13 +183,28 @@ def _scan_file(
     longer a prefix of the sorted matches, but it is still in (file, line)
     order.
     """
-    try:
-        with open(path, "r", encoding="utf-8", errors="replace") as fh:
-            text = fh.read()
-    except OSError:
-        return 0
-    if not matcher.search(text):
-        return 0
+    if needle_bytes is not None:
+        try:
+            with open(path, "rb") as fh:
+                raw = fh.read()
+        except OSError:
+            return 0
+        hay = raw if needle_case_sensitive else raw.lower()
+        if needle_bytes not in hay:
+            return 0
+        text = (
+            raw.decode("utf-8", errors="replace")
+            .replace("\r\n", "\n")
+            .replace("\r", "\n")
+        )
+    else:
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError:
+            return 0
+        if not matcher.search(text):
+            return 0
     found = 0
     kept = 0
     for lineno, line in enumerate(split_lines(text), 1):
@@ -197,12 +216,15 @@ def _scan_file(
     return found
 
 
-def scan_files(
+def scan_files(  # noqa: PLR0913
     matcher: "re.Pattern[str]",
     files: Sequence[Tuple[str, str]],
     keep: int,
     per_file_cap: Optional[int],
     deadline: Optional[float] = None,
+    *,
+    literal: Optional[str] = None,
+    case_sensitive: bool = False,
 ) -> FileScan:
     """Scan `files` (`(relpath, path)`, relpath-sorted) for `matcher`.
 
@@ -210,6 +232,9 @@ def scan_files(
     the scan stops and reports `complete=False`, so its counts describe only
     the files read. A single file that never finishes is the parent's kill to
     handle, not this function's."""
+    needle_bytes: Optional[bytes] = None
+    if literal and literal.isascii() and "\n" not in literal and "\r" not in literal:
+        needle_bytes = (literal if case_sensitive else literal.lower()).encode("ascii")
     hits: List[Tuple[str, int, str]] = []
     per_file: Dict[str, int] = {}
     total = 0
@@ -223,7 +248,16 @@ def scan_files(
                 scanned=scanned,
                 complete=False,
             )
-        found = _scan_file(path, relpath, matcher, hits, keep, per_file_cap)
+        found = _scan_file(
+            path,
+            relpath,
+            matcher,
+            hits,
+            keep,
+            per_file_cap,
+            needle_bytes=needle_bytes,
+            needle_case_sensitive=case_sensitive,
+        )
         scanned += 1
         if found:
             per_file[relpath] = found

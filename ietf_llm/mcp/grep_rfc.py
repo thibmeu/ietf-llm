@@ -10,7 +10,17 @@ import re
 import time
 from typing import Dict, List, NamedTuple, Optional, Tuple, cast
 
-from ..embeddings.storage import _db_path_ro, indexed_files, iter_sections
+from ..embeddings.storage import (
+    _db_path_ro,
+    count_sections,
+    indexed_files,
+    iter_sections,
+    iter_sections_matching,
+)
+
+#: Unpatched reference so tests monkeypatching `grep_rfc.iter_sections` still
+#: intercept literal scans.
+_DEFAULT_ITER_SECTIONS = iter_sections
 from ..pathglob import path_matcher
 from ..regexscan import (
     ScanFailed,
@@ -238,12 +248,24 @@ _SECTION_SCAN_KEYS = (
 )
 
 
-def _run_scan(
+def _literal_anchor(pattern: str) -> Optional[str]:
+    """Longest pure-ASCII non-whitespace word in `pattern` (capped at 48 chars)
+    for SQLite prefiltering, or None when prefiltering does not apply."""
+    words = [w for w in pattern.split() if w.isascii() and len(w) >= 2]
+    if not words:
+        return None
+    return max(words, key=len)[:48]
+
+
+def _run_scan(  # noqa: PLR0913
     matcher: "re.Pattern[str]",
     regex: bool,
     scoped: Optional[List[str]],
     keep: int,
     context: int,
+    *,
+    pattern: str = "",
+    case_sensitive: bool = False,
 ) -> SectionScan:
     """Scan the series for `matcher`. The caller's own regex runs in a child
     process, killed at the budget (`regexscan`); a literal phrase is `\\s+`-joined
@@ -269,6 +291,21 @@ def _run_scan(
                 _SECTION_SCAN_KEYS,
             ),
         )
+    anchor = _literal_anchor(pattern)
+    if anchor is not None and iter_sections is _DEFAULT_ITER_SECTIONS:
+        scan = scan_sections(
+            matcher,
+            iter_sections_matching(RFC_CORPUS, scoped, anchor, case_sensitive),
+            keep,
+            context,
+            time.monotonic() + _RFC_SCAN_BUDGET_S,
+            _RFC_SCAN_CHECK_EVERY,
+            _RFC_SECTIONS_PER_DOC,
+            _RFC_MATCHES_PER_SECTION,
+        )
+        if not scan["stopped_early"] and scan["error"] is None:
+            scan["sections"] = count_sections(RFC_CORPUS, scoped)
+        return scan
     return scan_sections(
         matcher,
         iter_sections(RFC_CORPUS, scoped),
@@ -322,7 +359,15 @@ def grep_rfc_corpus(  # noqa: PLR0911
         "" if regex else ", across line breaks"
     )
     try:
-        scan = _run_scan(matcher, regex, scoped, keep, context)
+        scan = _run_scan(
+            matcher,
+            regex,
+            scoped,
+            keep,
+            context,
+            pattern=pattern,
+            case_sensitive=case_sensitive,
+        )
     except ScanTimedOut:
         note_scan_stop("timeout")
         # The kill leaves no counts to report; same rule as a stopped scan.

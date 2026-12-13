@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import List, NamedTuple, Optional, Tuple
 
@@ -399,6 +400,34 @@ def _charter_excerpt(
     return None
 
 
+_PREFIX_CACHE_LOCK = threading.Lock()
+_PREFIX_CACHE: dict[str, Tuple[Tuple[int, int, int], List[tuple[str, int]]]] = {}
+
+
+def _threads_stat_sig(threads: str) -> Tuple[int, int, int]:
+    """Cheap directory fingerprint `(count, max_mtime_ns, total_bytes)` over
+    `threads/*.md` via `os.scandir`, so `_subject_prefix_frequencies` recomputes
+    immediately when any thread file is added, removed, or edited."""
+    count = 0
+    max_mtime = 0
+    total_size = 0
+    try:
+        with os.scandir(threads) as it:
+            for entry in it:
+                if not entry.name.endswith(".md"):
+                    continue
+                try:
+                    st = entry.stat()
+                except OSError:
+                    continue
+                count += 1
+                max_mtime = max(max_mtime, st.st_mtime_ns)
+                total_size += st.st_size
+    except OSError:
+        return (0, 0, 0)
+    return (count, max_mtime, total_size)
+
+
 def _subject_prefix_frequencies(cache_dir: str) -> List[tuple[str, int]]:
     """Count `[xxx]`-style subject prefixes across per-thread files.
 
@@ -424,6 +453,13 @@ def _subject_prefix_frequencies(cache_dir: str) -> List[tuple[str, int]]:
     threads = threads_dir(cache_dir)
     if not os.path.isdir(threads):
         return []
+    sig = _threads_stat_sig(threads)
+    if sig[0] == 0:
+        return []
+    with _PREFIX_CACHE_LOCK:
+        cached = _PREFIX_CACHE.get(threads)
+        if cached is not None and cached[0] == sig:
+            return list(cached[1])
     counts: dict[str, int] = {}
     # Match `_Subject:_ <text>` lines inside the per-thread files.
     # The text after the marker is the original (un-normalised)
@@ -437,15 +473,13 @@ def _subject_prefix_frequencies(cache_dir: str) -> List[tuple[str, int]]:
         if not name.endswith(".md"):
             continue
         try:
-            with open(
-                os.path.join(threads, name),
-                "r",
-                encoding="utf-8",
-                errors="replace",
-            ) as fh:
-                text = fh.read()
+            with open(os.path.join(threads, name), "rb") as fh:
+                raw = fh.read()
         except OSError:
             continue
+        if b"_Subject:_" not in raw:
+            continue
+        text = raw.decode("utf-8", errors="replace")
         for match in subj_line_re.finditer(text):
             subj = match.group(1).strip()
             # Strip Re:/Fwd: prefixes iteratively (subjects may have
@@ -467,7 +501,12 @@ def _subject_prefix_frequencies(cache_dir: str) -> List[tuple[str, int]]:
                     break
                 counts[f"[{token}]"] = counts.get(f"[{token}]", 0) + 1
     # Sort by count desc, then prefix asc.
-    return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    result = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    with _PREFIX_CACHE_LOCK:
+        if len(_PREFIX_CACHE) > 64:
+            _PREFIX_CACHE.clear()
+        _PREFIX_CACHE[threads] = (sig, result)
+    return list(result)
 
 
 def _label_frequencies(cache_dir: str, wg: str) -> List[tuple[str, int]]:

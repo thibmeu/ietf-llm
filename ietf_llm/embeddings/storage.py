@@ -26,6 +26,7 @@ import re
 import shutil
 import sqlite3
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -950,6 +951,147 @@ def iter_sections_at(
             buf.append(str(text or ""))
         if key is not None:
             yield (key[0], key[1], title, "\n".join(buf))
+    finally:
+        conn.close()
+
+
+_SECTION_COUNT_LOCK = threading.Lock()
+_SECTION_COUNT_CACHE: Dict[Tuple[str, int, int, Optional[Tuple[str, ...]]], int] = {}
+
+
+def count_sections(wg: str, files: Optional[Iterable[str]] = None) -> int:
+    """Count section runs `iter_sections(wg, files)` would yield, cached per
+    `(db_path, mtime_ns, size, files)` so prefiltered RFC literal scans report
+    the exact denominator without streaming every section body."""
+    path = _db_path_ro(wg)
+    names_key = tuple(dict.fromkeys(files)) if files is not None else None
+    try:
+        st = os.stat(path)
+        cache_key = (path, st.st_mtime_ns, st.st_size, names_key)
+    except OSError:
+        cache_key = None
+    if cache_key is not None:
+        with _SECTION_COUNT_LOCK:
+            cached = _SECTION_COUNT_CACHE.get(cache_key)
+            if cached is not None:
+                return cached
+    conn = _try_connect_ro_at(wg, path)
+    if conn is None:
+        return 0
+    try:
+        sql = "SELECT file, section FROM chunks "
+        params: List[Any] = []
+        if names_key is not None:
+            if not names_key:
+                return 0
+            sql += f"WHERE file IN ({','.join('?' * len(names_key))}) "
+            params = list(names_key)
+        sql += "ORDER BY file, chunk_idx, sub_idx"
+        key: Optional[Tuple[str, Optional[str]]] = None
+        total = 0
+        for file, section in conn.execute(sql, params):
+            here = (str(file), section)
+            if here != key or section is None:
+                total += 1
+                key = here
+    finally:
+        conn.close()
+    if cache_key is not None:
+        with _SECTION_COUNT_LOCK:
+            if len(_SECTION_COUNT_CACHE) > 64:
+                _SECTION_COUNT_CACHE.clear()
+            _SECTION_COUNT_CACHE[cache_key] = total
+    return total
+
+
+def _like_escape(needle: str) -> str:
+    escaped = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def iter_sections_matching(
+    wg: str,
+    files: Optional[Iterable[str]],
+    anchor: str,
+    case_sensitive: bool = False,
+) -> Generator[Tuple[str, Optional[str], str, str], None, None]:
+    """Like `iter_sections`, but prefilters in SQLite to sections that contain
+    at least one chunk matching the ASCII `anchor` word.
+
+    Sound because `iter_sections` joins consecutive chunks with `\\n`, so no
+    non-whitespace word can straddle a chunk boundary: any section matching a
+    whitespace-split phrase containing `anchor` must have `anchor` inside at
+    least one of its chunks.
+    """
+    path = _db_path_ro(wg)
+    conn = _try_connect_ro_at(wg, path)
+    if conn is None:
+        return
+    try:
+        names = list(dict.fromkeys(files)) if files is not None else None
+        if names is not None and not names:
+            return
+        where_parts: List[str] = []
+        params: List[Any] = []
+        if names is not None:
+            where_parts.append(f"file IN ({','.join('?' * len(names))})")
+            params.extend(names)
+        if case_sensitive:
+            where_parts.append("instr(text, ?) > 0")
+            params.append(anchor)
+        else:
+            where_parts.append("text LIKE ? ESCAPE '\\'")
+            params.append(_like_escape(anchor))
+        where_sql = " AND ".join(where_parts)
+        rows = conn.execute(
+            f"SELECT DISTINCT file, section, CASE WHEN section IS NULL THEN id ELSE -1 END "
+            f"FROM chunks WHERE {where_sql} ORDER BY file, chunk_idx, sub_idx",
+            params,
+        ).fetchall()
+        if not rows:
+            return
+        # Group matched keys by file so we read each matching file once in
+        # document order using the `sqlite_autoindex_chunks_1` `(file, ...)` index.
+        by_file: Dict[str, Tuple[set[str], set[int]]] = {}
+        file_order: List[str] = []
+        for file_val, sec_val, row_id in rows:
+            fname = str(file_val)
+            entry = by_file.get(fname)
+            if entry is None:
+                entry = (set(), set())
+                by_file[fname] = entry
+                file_order.append(fname)
+            if sec_val is None:
+                entry[1].add(int(row_id))
+            else:
+                entry[0].add(str(sec_val))
+        for fname in file_order:
+            wanted_secs, wanted_null_ids = by_file[fname]
+            cur = conn.execute(
+                "SELECT id, section, title, text FROM chunks "
+                "WHERE file = ? ORDER BY chunk_idx, sub_idx",
+                (fname,),
+            )
+            key: Optional[Tuple[str, Optional[str]]] = None
+            title = ""
+            buf: List[str] = []
+            keep_run = False
+            for row_id, section, row_title, text in cur:
+                here = (fname, section)
+                if here != key or section is None:
+                    if key is not None and keep_run:
+                        yield (key[0], key[1], title, "\n".join(buf))
+                    key, title = here, str(row_title or "")
+                    buf.clear()
+                    keep_run = (
+                        int(row_id) in wanted_null_ids
+                        if section is None
+                        else str(section) in wanted_secs
+                    )
+                if keep_run:
+                    buf.append(str(text or ""))
+            if key is not None and keep_run:
+                yield (key[0], key[1], title, "\n".join(buf))
     finally:
         conn.close()
 

@@ -461,6 +461,7 @@ def _http_app(server: Any) -> Any:
     )
     app.add_route("/health", _health_endpoint, methods=["GET"])
     app.add_route("/metrics", _metrics_endpoint, methods=["GET"])
+    app.add_middleware(_ServerTiming)
     app.add_middleware(_RefusalLog)
     if security.enable_dns_rebinding_protection and _resolve_bind()[1] == 0:
         app.add_middleware(_PinBoundPort, security=security)
@@ -548,6 +549,29 @@ def _transport_security_settings() -> "Any":
         allowed_hosts=lists[0],
         allowed_origins=lists[1],
     )
+
+
+class _ServerTiming:
+    """ASGI middleware emitting `Server-Timing: mcp;dur=<ms>` on `/mcp`."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http" or scope.get("path") != "/mcp":
+            await self.app(scope, receive, send)
+            return
+        start = time.monotonic()
+
+        async def send_timed(message: Any) -> None:
+            if message["type"] == "http.response.start":
+                dur_ms = (time.monotonic() - start) * 1000.0
+                headers = list(message.get("headers", ()))
+                headers.append((b"server-timing", f"mcp;dur={dur_ms:.1f}".encode()))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_timed)
 
 
 class _RefusalLog:

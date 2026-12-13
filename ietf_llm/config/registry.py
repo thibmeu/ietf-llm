@@ -165,6 +165,14 @@ SETTINGS: Tuple[Setting, ...] = (
         section="MCP server",
     ),
     Setting(
+        env="IETF_LLM_READ_CACHE_TTL",
+        kind="float",
+        scope="serve",
+        default="`300`",
+        description="Seconds offline read-tool results are cached per snapshot; `0` disables",
+        section="MCP server",
+    ),
+    Setting(
         env="IETF_LLM_ROUTING_MIN_SCORE",
         kind="float",
         scope="serve",

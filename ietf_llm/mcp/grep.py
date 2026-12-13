@@ -588,19 +588,29 @@ def tool_grep_corpus(
 _FILE_SCAN_KEYS = ("hits", "per_file", "total", "scanned", "complete")
 
 
-def _run_scan(
+def _run_scan(  # noqa: PLR0913
     matcher: "re.Pattern[str]",
     regex: bool,
     eligible: List[Tuple[str, str]],
     keep: int,
     max_per_file: Optional[int],
+    *,
+    pattern: Optional[str] = None,
+    case_sensitive: bool = False,
 ) -> FileScan:
     """Scan `eligible` for `matcher`. The caller's own regex runs in a child
     process that is killed at the budget (`regexscan`); a literal cannot
     backtrack catastrophically and is scanned here, unbudgeted as it always
     was."""
     if not regex or not eligible:
-        return scan_files(matcher, eligible, keep, max_per_file)
+        return scan_files(
+            matcher,
+            eligible,
+            keep,
+            max_per_file,
+            literal=None if regex else pattern,
+            case_sensitive=case_sensitive,
+        )
     return cast(
         FileScan,
         run_bounded(
@@ -651,7 +661,15 @@ def _grep_gathered(  # noqa: PLR0911
     keep = 0 if files_only else limit
     mode = mode_phrase(regex, case_sensitive)
     try:
-        scan = _run_scan(matcher, regex, eligible, keep, max_per_file)
+        scan = _run_scan(
+            matcher,
+            regex,
+            eligible,
+            keep,
+            max_per_file,
+            pattern=pattern,
+            case_sensitive=case_sensitive,
+        )
     except ScanTimedOut:
         note_scan_stop("timeout")
         # No counts survive a kill, and a partial denominator supports no
