@@ -34,6 +34,7 @@ from typing import (
 
 from .annotations import ToolHints
 from .common import LOOSE, LooseStr, float_section_note, loose_str
+from .descriptions import wire_description
 from .offload import offload_scan_tool, offload_tool
 from .read_cache import cached_call, lookup_cached, store_cached
 
@@ -126,7 +127,7 @@ def register_tool(
         return note + result
 
     wrapper.__name__ = wrapper.__qualname__ = name
-    wrapper.__doc__ = fn.__doc__
+    wrapper.__doc__ = wire_description(name, fn.__doc__)
     wrapper.__signature__ = signature  # pyrefly: ignore[missing-attribute]
     wrapper.__annotations__ = {p.name: p.annotation for p in params}
     wrapper.__annotations__["return"] = str

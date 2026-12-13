@@ -17,10 +17,6 @@ from ..embeddings.storage import (
     iter_sections,
     iter_sections_matching,
 )
-
-#: Unpatched reference so tests monkeypatching `grep_rfc.iter_sections` still
-#: intercept literal scans.
-_DEFAULT_ITER_SECTIONS = iter_sections
 from ..pathglob import path_matcher
 from ..regexscan import (
     ScanFailed,
@@ -38,6 +34,10 @@ from .grep_common import (
 )
 from ..store.singleton import RFC_META, RFC_TEXT, pins_singletons
 from .rfc_text import RFC_CORPUS, not_available, provenance_line, status_note
+
+#: Unpatched reference so tests monkeypatching `grep_rfc.iter_sections` still
+#: intercept literal scans.
+_DEFAULT_ITER_SECTIONS = iter_sections
 
 # --- the RFC series ----------------------------------------------------------
 #

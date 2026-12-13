@@ -200,12 +200,12 @@ def test_find_citations_banner_globs_fit_and_reach_the_omitted(
 
 
 def test_find_citations_file_pattern_selects_one_source(isolated_home: Path) -> None:
-    _seed_citations(isolated_home)
+    _seed_citations(isolated_home, n_issues=100)
     out = mcp.citations.tool_find_citations(
         "wg", "draft-ietf-foo-bar", file_pattern="issues/*"
     )
     assert BANNER not in out
-    assert "issues/org-repo/0.md" in out and "issues/org-repo/199.md" in out
+    assert "issues/org-repo/0.md" in out and "issues/org-repo/99.md" in out
     assert "threads/" not in out
 
 

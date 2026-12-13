@@ -538,35 +538,14 @@ _SEARCH_DESCRIPTION = (
 )
 
 _EXECUTE_DESCRIPTION = (
-    """Run Python in a read-only sandbox over corpora and tools, returning only the answer.
-
-Use for loops, filtering, counting, cross-corpus joins, or invoking specialized
-operations discovered via `search`. Import the API with
-`from ietf import call, corpora, chunks, count, search, discover`. The value of
-the last expression is returned as JSON, after anything printed:
-
-```python
-from ietf import corpora, count
-posts = {c: count(c, author="Mark Nottingham", since="2026-08-01", kind="threads")
-         for c in corpora()}
-{c: n for c, n in posts.items() if n}
-```
-
-Or invoke any read-only server operation:
-
-```python
-from ietf import call
-call("tally_positions", {"corpus": "httpbis", "query": "cache groups"})
-```
-
-No filesystem, network, secrets or third-party imports. Limits: 20 s CPU,
-60 `call()` hops, 60k output chars. Counting is not consensus
-(`read_ietf_interpretation_norms`).
-
-API (`ietf` module):
-
-"""
-    + STUBS
+    "Run Python in a read-only Monty sandbox for loops, counts, cross-corpus "
+    "joins, or operations discovered via `search`. Import from `ietf`: "
+    "`corpora()`, `chunks(corpus, *, file, kind, since, until, author, "
+    "contains, chars, limit=200)`, `count(corpus, ...)` (totals), "
+    "`search(corpus, query, k=10, ...)`, `discover(query='')`, "
+    "`call(name, args)` (any read-only tool). Returns printed text + last "
+    "expression as JSON. No fs/network/imports; max 20s, 60 `call()` hops, "
+    "60k output chars. Counting is not consensus (`read_ietf_interpretation_norms`)."
 )
 
 

@@ -3,7 +3,7 @@
     "diff_draft": {
       "name": "diff_draft",
       "title": "Diff draft",
-      "description": "**What changed between two revisions of an Internet-Draft** — for\n\"what's new in -07\", checking that a revision addressed review\ncomments, or catching up on a draft. Prefer it to reading both\nrevisions and comparing them, which misses and misreports changes,\nand to the author's announcement, which can leave things out.\n\nDefaults to the previous revision → the current one (asked live of\nDatatracker). Returns a summary (paragraph counts, sections added and\nremoved by title, the sections with changes), then each change under\nthe heading of the section it is in: a changed paragraph as a word\ndiff (`[-old-]{+new+}`), an added or removed one with `+` / `-`, and\nfigures, code and tables as line diffs. Paragraphs moved unchanged\nare counted, not shown. Page layout, the expiry date and table of\ncontents page numbers are ignored.\n\nLive: a revision not cached in a gathered corpus is fetched from the\nIETF archive. A large rewrite is capped, with a banner saying so;\nnarrow it with `section`.\n\nArgs:\n    name: The draft name (`draft-ietf-httpbis-resumable-upload`). A\n        version suffix (`...-07`) sets `to_rev`.\n    from_rev: The earlier revision (`5` or `\"05\"`). Defaults to the\n        one before `to_rev`. Pass it to diff across several revisions.\n    to_rev: The later revision. Defaults to the current one.\n    section: Only changes in this section and those beneath it,\n        numbered as in `to_rev` (`\"4.2\"`, `\"A\"`); a removal counts\n        where it was in `from_rev`. Pass it as a string: a JSON\n        number drops trailing zeros (`4.10` arrives as `4.1`), and the\n        reply then carries a note.\n",
+      "description": "Live unified diff between two revisions of a draft from the IETF archive (optional `section` filter, default previous vs latest).",
       "inputSchema": {
         "properties": {
           "name": {
@@ -95,7 +95,7 @@
     "draft_status": {
       "name": "draft_status",
       "title": "Draft status",
-      "description": "**First call for where an IETF draft actually stands** — prefer\nit to web search for any \"what state is draft-… in / how far along is\nit / is it in WGLC, IESG, or published\" question. One draft's current\nstatus, **live** from Datatracker, with a derived eligibility signal.\n\nReturns the revision, the draft state (Active / Expired / Replaced /\nRFC), the **WG state** — the stream state the WG itself drives (`WG\nDocument`, `In WG Last Call`, `WG Consensus: Waiting for Write-Up`,\n`Submitted to IESG for Publication`, …), which is where WGLC shows up\n— the IESG state (`I-D Exists`, `AD Evaluation`, `IESG Evaluation`,\n`RFC Ed Queue`, …), the expiry date, the intended status, and the RFC\nnumber if published — plus a derived signal: **in-wg** (still in WG\nhands), **in-iesg** (past the WG, in IESG processing),\n**in-rfc-queue** (another stream's draft, with the RFC Editor),\n**published**, or **dead** (expired or replaced). A draft in WGLC is still `I-D\nExists` on the IESG side, so read the WG state line for where it sits\nin the WG's own process. The gather cache's curated active-draft list\ncan lag the real state by days, so reach here when the *current*\nstanding matters (deciding an agenda is the obvious case).\n\n**Also answers \"how long has it been waiting\" and \"why is it stuck\nin the RFC Editor queue\".** A queued draft gets its RFC Editor state,\nwith whether it is on hold, since when and why (a stream hold, a\nreference not yet received, …), and every draft gets a dated history of\nits WG/stream, IESG and RFC Editor states.\n\nLive (short TTL + freshness stamp; it reaches the network).\n\nArgs:\n    name: The draft name (`draft-ietf-httpbis-resumable-upload`);\n        the version suffix is optional.\n",
+      "description": "Live Datatracker status for a draft: revision, WG/IESG/RFC states, agenda eligibility, state history, and RFC Editor publication queue status when enqueued.",
       "inputSchema": {
         "properties": {
           "name": {
@@ -133,7 +133,7 @@
     "find_citations": {
       "name": "find_citations",
       "title": "Find citations",
-      "description": "Who cites what, in an IETF/IRTF effort. `target` is one of:\n\n**An Internet-Draft** (`draft-foo-bar`, `-07` / `.txt` optional): the\nthreads, issues and PRs that cite it, with chunk_idx and an excerpt. For\n\"is this draft being discussed, and where?\".\n\n**A GitHub issue or PR** (`owner/repo#N` or its URL): the messages citing\nit. A bare `#N` in a thread counts only when one gathered repo has that\nnumber and the message falls between the item's opening and 60 days after\nits last update (120 for #20 and up), so an old item cited by number alone\ncan be missed. `[subject]` marks a thread whose first subject names the\nitem. Items cited by URL but not gathered are listed, marked so. Bot\nmessages aren't counted.\n\n**A message file** (`threads/<file>.md`, `issues/<repo>/<n>.md`,\n`pulls/<repo>/<n>.md`; `chunk_idx` scopes to one message): links by archive\npermalink, in either form (mailarchive or w3.org/mid). **Inbound** is who\ncites it (a thread file only; for an issue or PR pass `owner/repo#N`),\n**Outbound** what it cites, as a local `file` / `chunk_idx` or flagged\nexternal. For a thread, **Opens by citing** names the one other thread its\nfirst gathered message cites, when it cites no other message, and **Threads\nthat open by citing this** gives the reverse: often a split or follow-on (a\nreply opener or a stock footnote shows neither). For tracing a dispute,\nappeal or split to its origin.\n\n`file_pattern` (draft and issue / PR targets) is a glob over the citing\npath (`issues/*`, `threads/2025-*`). A reply is capped at 40,000\ncharacters, shared between issues, pulls and threads, newest kept; a capped\none says `PARTIAL RESULT` and names globs that reach the rest.\n",
+      "description": "Find threads, issues, and messages citing a draft, RFC, issue (`#N`), or URL within a corpus.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -200,7 +200,7 @@
     "find_efforts": {
       "name": "find_efforts",
       "title": "Find efforts by topic",
-      "description": "Find IETF/IRTF efforts by **topic** — the entry point\nfor \"what is the IETF doing around X?\" when no working group is\nnamed. Returns a ranked markdown list of working/research groups,\neach tagged with whether it is **already gathered here** (`✓\ncached`); prefer those.\n\nEach row carries the effort's Datatracker **state**: a `bof` row,\nshown as **BoF — pre-WG, not chartered**, is *not* a Working Group —\ndon't read it (or a stray agenda / draft) as one.\n\nThis is the topic→effort discovery step the corpus-first tools\nlack. Reach here when the user gives a *subject* with no obvious\nhome — \"AI\", \"post-quantum\", \"congestion control\", \"email\nsecurity\" — instead of guessing a corpus or crawling Datatracker /\nthe web. It ranks over the official Datatracker group list\n(acronym, name and description) blended with a semantic search of\neach group's **charter**, mirrored locally. It covers active groups,\nBoFs and **concluded** groups; a concluded group is labelled and\nranked well down, below active ones that may match worse. So **for work\nthat may be over**, search again with `state=\"closed\"`: both searches\nanswer \"has the IETF ever chartered a group for X\", the filtered one alone\n\"what became of X\". Read a charter with `get_group_info`. Published work\nwon't surface here — use `search_rfc_index` for the RFC series, and\n`list_corpora` to see what is already cached.\n\nFilters, any of which also keeps weaker charter matches:\n  - `area`: an area acronym or name (`wit`, `sec`, \"Applications and\n    Real-Time\"). Research groups have area `irtf`.\n  - `state`: `active`, `concluded`, `bof`, `dormant`, `proposed`, or\n    `closed` (any group that is over).\n  - `kind`: `wg` or `rg`.\n\nThe playbook: `find_efforts(query)` → present the candidates\n(prefer the cached ones) → gather the **few** efforts that\ndominate the topic (how to add one is in **This session**), not\nall of them, and tell the user what you skipped → query each\ngathered corpus → synthesize. Over-gathering is the failure mode\nto avoid — it is slow and wasteful.\n\n`limit` caps results (default 15).\n",
+      "description": "Find IETF/IRTF working groups, research groups, and BoFs by topic over names, descriptions, and chartered texts. Filter by `area`, `state` (use `state='closed'` for concluded work), or `kind` (`wg`/`rg`).",
       "inputSchema": {
         "properties": {
           "query": {
@@ -279,7 +279,7 @@
     "find_related": {
       "name": "find_related",
       "title": "Find related",
-      "description": "Find the chunks most similar to one you already have — a\nnearest-neighbour-by-example search over the same index\n`search_corpus` uses. Where `search_corpus` takes a query\n*string*, this takes an existing chunk (`file` + `chunk_idx`, the\nidentity in every search hit and `get_chunk_text` call) and\nreturns the others closest to it in meaning. The seed chunk is\nexcluded from its own results.\n\nReach for this after a search or a read when you want \"more like\nthis\": other threads making the same argument, prior issues on\nthe same point, the drafts a message is really about — without\nhaving to guess the right query words.\n\n**Cross-surface bridging** is the highest-value use. A topic is\nusually discussed in BOTH the mailing list and a GitHub issue;\nthey sit close together in the index but aren't linked. Seed on a\nthread message and pass `file_pattern=\"issues/*\"` to surface the\nissue(s) that capture it (add `group_by=\"file\"` for one row per\nissue) — or seed on an issue comment with `file_pattern=\"threads/*\"`\nfor the list discussion behind it.\n\nFacets (`file_pattern`, `since`/`until` (both inclusive), `label`,\n`state`, `group_by`, `snippet_chars`, `diversify`,\n`collapse_versions`) behave as in `search_corpus`.\n`collapse_versions=True` (the default) matters when the seed is\nnear a draft: it hides older revisions of a draft when a newer\none also matched, so a query doesn't return `-01`/`-02`/`-03` of\nthe same draft as separate hits. Unlike `search_corpus` this needs no query embedding — it\nreads the seed's stored vector — so it answers even when the\nembedding backend is unavailable.\n\n`chunk_idx` is the 0-based index shown in search hits\n(`chunk=N`). Use `list_files` to see how many chunks a file has.\n",
+      "description": "Find chunks semantically related to an existing chunk (`file` + `chunk_idx`) within a corpus.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -426,7 +426,7 @@
     "gather_status": {
       "name": "gather_status",
       "title": "Gather status",
-      "description": "Report the progress of background gathers started with\n`start_gather` — and of gathers the `ietf-llm` CLI runs (a cron\nrefresh, say), which record their progress the same way and are\nmarked as the CLI's.\n\nWith `corpus`, returns that corpus's state: `running` (with the\ncurrent stage, e.g. `stage 7/17 (github archives)`, and elapsed\ntime), `done`, `failed` (with the error), or `interrupted` (the\ngathering process ended mid-gather — re-run `start_gather`). With no\nargument, lists every recorded gather, most-recently-active\nfirst. Once a corpus reports `done`, the read tools (`overview`,\n`search_corpus`, …) work on it.\n\nReturns the current state immediately by default. Pass a short `wait`\n(seconds, **capped by `IETF_LLM_GATHER_MAX_WAIT`, default ~10s**) to\n**block** until a still-running gather reaches a terminal state (or the\nwait elapses) — the no-sleep way to wait out the tail after\n`start_gather`'s own wait returned it still in progress. Poll\nperiodically (a `wait` of about that cap per call), relaying the stage /\npercent / ETA to the user between polls, rather than tight-looping. The\ncap is deliberately tight: a tool call left outstanding much beyond ~10s\ndegrades some clients — so don't route around it with a long `bash\nsleep` either, that's the same long call. If the cap is `0` this returns\nimmediately no matter what `wait` you pass. Ignored for the no-`corpus`\nlist-all form.\n\nDon't query before `done`. The catalogue and search layers\n(digests, embedding index) are built in the *final* gather\nstages, so a mid-gather corpus has at most raw `threads/` /\n`issues/` / `drafts/` files — `overview`, `read_digest`, and\n`search_corpus` are empty or partial until the end. (On the\ncloud backend nothing is visible at all before the final\natomic publish.)\n\n**`done` doesn't promise every source produced data.** Notes under\nthe status line carry per-source outcomes — one per mailing list\nsaying how many messages landed, or why none did. A list can hold\nyears of archived mail yet contribute nothing to this window: the\nIETF IMAP feed a gather reads sometimes lags a list's Web archive\nby a long way, and the note reports the folder's total and newest\ndate so you can tell that from a genuinely quiet list or a wrong\nlist name. Read the notes before telling a user a group has no\nmailing-list discussion — and don't re-run the gather to \"fix\" it,\nsince a re-run reads the same feed.\n\nArgs:\n    corpus: The corpus to report on. Omit to list all.\n    wait: Seconds to block for a still-running gather to finish\n        before reporting. Omit/`0` reports immediately; capped by\n        `IETF_LLM_GATHER_MAX_WAIT` (default ~10s; `0` disables blocking)\n        and under the server's per-call tool deadline.\n",
+      "description": "Check progress, stage, warnings, and errors for an active or recent gather job (pass `corpus` or omit for all).",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -481,7 +481,7 @@
     "get_by_url": {
       "name": "get_by_url",
       "title": "Resolve URL to corpus content",
-      "description": "Resolve a citation URL to its cached content in a corpus.\n\nUse this whenever you meet an archive permalink in a message body,\na footnote, or another tool's output and want the gathered record\nbehind it; don't conclude \"not in the corpus\" from a bare URL\nwithout trying here first.\n\nMatching tolerates the incidental spelling differences a mail\nclient adds (trailing slash, `http`/`https`, leading `www.`,\n`<...>` wrapping, `#fragment`). By URL kind:\n\n- **Mailing-list `Archived-At:` permalink** matches one message and\n  returns that chunk, the same shape as `get_chunk_text`. The stored\n  form varies by list: most IETF lists use\n  `https://mailarchive.ietf.org/arch/msg/<list>/<token>`, some (e.g.\n  httpbis) use `https://www.w3.org/mid/<message-id>`. Either form\n  finds the message, whichever one the list stamped.\n- **GitHub issue or pull-request URL** (`.../issues/N`, `.../pull/N`)\n  returns the whole per-issue / per-PR file, not just its header.\n  Pull-request files are not embedded, so they are read from disk.\n- **Draft or charter URL**: a draft's\n  `https://datatracker.ietf.org/doc/<name>/` page or a charter's\n  `Source:` URL returns the file's concatenated content. A draft URL\n  is stamped on every revision, so only the latest revision is\n  rendered and the other revisions' files are listed (read one with\n  `get_chunk_text` / `read_file_section`). Output is capped at about\n  40,000 characters; a longer file ends in a `PARTIAL READ` banner\n  naming the `get_chunk_text` call that continues it.\n- **Minutes or agenda URL**: a\n  `https://datatracker.ietf.org/meeting/<n>/materials/<minutes|agenda>-…`\n  link returns the windows of the gathered minutes or agenda holding\n  that session's document, capped the same way. Sessions that shared\n  one document each have a URL, and any of them resolves.\n- **Transcript URL**: an\n  `https://ietfminutes.org/minutes/<ietfN|YYYY-MM-DD>/<wg>-transcript.html`\n  link with a `#:~:text=` directive (as search hits carry, or as a\n  browser's \"copy link to highlight\" makes) returns the transcript\n  from the paragraph it names, about 6,000 characters on. Without\n  one, or for the `<wg>.html` summary page, it lists the sessions\n  on that page, which holds all of the WG's sessions at the meeting\n  or interim date.\n",
+      "description": "Resolve an IETF mail archive, GitHub issue/PR, or draft URL to its gathered corpus content without web browsing.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -524,7 +524,7 @@
     "get_chunk_text": {
       "name": "get_chunk_text",
       "title": "Read chunk",
-      "description": "Get the full text of one or more chunks from a corpus — typically a\nmailing list message, an issue comment, or a draft section, as returned by\n`search_corpus`. Also fetches several at once, and the replies to a message.\n\nIn a thread or issue file `chunk_idx` is the message's `[N]` number (0 is\nthe file header); in other files chunks count from 0.\n\nName them in one of two ways:\n  - `file` + `chunk_idx`, adding `end_chunk_idx` for a consecutive range\n    (e.g. an entire short thread).\n  - `requests`, for hits across several files in one round-trip: a list of\n    objects, each with `file`, `chunk_idx` and optionally `end_chunk_idx`.\n`end_chunk_idx` is inclusive, and either way a call takes at most 20 chunks,\ncounted across all `requests`.\n\n`replies=True` (with `file` + `chunk_idx`) returns instead every transitive\nreply to that message, oldest first, with full bodies — for whether a claim\nwas challenged, refuted or extended in the same thread. Thread files only;\nissue comments are linear, so read them with `end_chunk_idx`. At most\n`max_messages` replies (default 20); bodies over 4 KB are truncated.\n`read_topic(include_replies=True)` is the form that starts from a query\nrather than a message.\n\nNote: per-corpus digests (`digests/*.md`) are not chunked — use\n`read_digest` for those.\n",
+      "description": "Read full text of a message/issue chunk by `file` and `chunk_idx` (or range `end_chunk_idx`, `include_replies=True`, or `requests` batch).",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -624,7 +624,7 @@
     "get_draft": {
       "name": "get_draft",
       "title": "Read draft",
-      "description": "Verbatim text of a cached Internet-Draft by name (its newest cached\nrevision). The owning WG's corpus is preferred even if another gathered\ncorpus caches a newer revision; other corpora are consulted only when\nthe owner has none.\n\nUse this to quote a draft's ACTUAL wording — to ground a review, a\ncitation, or a contribution in primary text rather than a search\nsnippet. The owning WG must be gathered.\n\n**`section=\"authors\"`** gives the authors and editors, each with role,\norganisation and the email the draft itself lists, to reach a draft's\nowners. A chair may have a better working address from mail.\n\nFor the text there are three modes, and the first is the one to reach\nfor:\n\n- **No arguments but `name`** — the draft's outline: every section\n  with its title, start line, and length. A draft is typically 2,000\n  to 4,000 lines, far past what one result can carry, so start here\n  and read what you need.\n- **`section=\"4.2\"`** — that section, in full. Pass it as a string:\n  `\"4.2\"`, `\"§4.2\"`, `\"Section 4.2\"` and `\"Appendix B\"` all work, and\n  a parent label takes everything beneath it (`section=\"4\"` gives §4,\n  §4.1, §4.2…). A JSON number is tolerated, but it drops trailing\n  zeros (`4.10` arrives as `4.1`), so the reply carries a note when a\n  non-integer number is received.\n- **`start_line=1`** — the document from the top, in pages, for when\n  you genuinely want to read it end to end.\n\n**A partial result says so, at both ends, in a banner that is not part\nof the document** (`PARTIAL READ — lines 1–412 of 3920`). Reads are\nbounded by characters as well as lines so the result stays inside a\nclient's limit and that banner is the only truncation in play — but\ncheck for it before treating what you got as the whole section.\n",
+      "description": "Read an Internet-Draft outline (omit `section`), a specific `section` (string like `'4.2'` or `'authors'`), or line range (`start_line`). Reads local cache first, falling back to live IETF archive when enabled.",
       "inputSchema": {
         "properties": {
           "name": {
@@ -697,7 +697,7 @@
     "get_group_info": {
       "name": "get_group_info",
       "title": "Group info",
-      "description": "Everything the IETF/IRTF record holds about **one chartered group**,\nactive or concluded: type, state, area, current charter text,\nmilestones with their status and due dates, and a recent timeline.\n\nReach for this for \"what is X chartered to do\", \"what are X's\nmilestones\", \"is X still active\", or to read a concluded group's\ncharter. It is the group-side twin of `get_rfc_info`. It reads a\nlocal mirror of the Datatracker, not a gathered corpus: for the\ngroup's mail, drafts and meetings, gather it (`start_gather`) or use\nthe corpus tools if it is already `✓ gathered`.\n\nThe charter is the **current** one only. A concluded group's charter\nis the last it had. Milestone dates are the group's own targets and\nare often stale; `overdue` means open and past due.\n\n`include_charter=False` omits the charter body for a compact summary.\n\n**`timeline=\"all\"`** (or a year, `timeline=2024`) returns instead the\ngroup's dated history, newest first: state changes (chartered, concluded),\ncharter revisions and IESG approvals, milestones added, moved, completed or\ndropped, chair changes as far back as the Datatracker's event log goes (a\ngroup's founding chairs have no event), and the RFCs it published. It does\n**not** cover document adoption or meetings; for a group you have gathered,\n`read_digest(kind=\"timeline\")` is fuller.\n",
+      "description": "Chartered IETF/IRTF group metadata, charter, milestones, mailing list subscribe/archive links, and optional `timeline` (`'all'` or year). Also resolves standalone public IETF mailing lists when live lookups are on.",
       "inputSchema": {
         "properties": {
           "acronym": {
@@ -758,7 +758,7 @@
     "get_issue": {
       "name": "get_issue",
       "title": "Read issue or pull request",
-      "description": "Verbatim text of one GitHub issue OR pull request — opening\ndescription and comment / review thread — from a corpus, by number,\nas a bounded line window.\n\nGitHub numbers issues and PRs in one sequence, so pass the number you\nhave and this resolves whichever it is; a PR additionally carries its\nmerge disposition (merged by whom, into which commit), the issues it\ncloses, and its review verdicts.\n\nUse this to quote the ACTUAL text for a citation rather than a\nsearch snippet. Pass `repo` (owner/repo) to disambiguate when the\ncorpus tracks several repos and the number is ambiguous. Page a long\nrecord with `start_line` (the truncation footer says where to resume).\n\nThe first page ends with **Cited in**: the threads, issues and PRs that\ncite this item, by URL or by a `#N` that can only mean it\n(`find_citations(corpus, \"owner/repo#N\")` gives each one's context).\n",
+      "description": "Read a gathered GitHub issue or pull request by number (optional `repo` if multiple repos share the number) with `start_line`/`max_lines`.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -826,7 +826,7 @@
     "get_rfc_info": {
       "name": "get_rfc_info",
       "title": "RFC metadata",
-      "description": "Catalogue metadata and the reference graph for one RFC — **not\nthe document text**, which `get_rfc_section` reads.\n\nFull metadata for one RFC from the published series: title,\nstatus, stream, level, working group, keywords, what it\nobsoletes / is obsoleted by, updates / is updated by, its\nnormative + informative references, how many RFCs cite it, and\nlinks to the text.\n\n`rfc` is an RFC number or name (\"9110\" or \"RFC9110\").\n\nThe last line (`Body:`) says where the text can be read: the RFC text\ncorpus (`get_rfc_section`), a corpus gathered with `--rfcs`\n(`read_file_section`), or nowhere this server can reach. In that last\ncase don't characterise what the RFC says; it is published, but you\nhaven't read it.\n\nReads a local mirror of the RFC series (on a cloud deployment, the\ncopy the gather host published). If the number is missing and that\nmirror is stale, a local server with live lookups on refreshes it\nbefore answering, so a just-published RFC still resolves; otherwise\nthe reply says how old the mirror is.\n",
+      "description": "RFC catalogue metadata (status, obsoletes/updates, normative/informative reference graph, citing count) — never document text (use `get_rfc_section`).",
       "inputSchema": {
         "properties": {
           "rfc": {
@@ -874,7 +874,7 @@
     "get_rfc_section": {
       "name": "get_rfc_section",
       "title": "Read RFC section",
-      "description": "Read one section of an RFC from the local text corpus, offline.\n\n`rfc` is an RFC number (\"9111\"). Pass `section` as a **string**: the\nlabel as cited, `\"7.2\"`. The `Section ` or `§` prefix is optional, so\n`\"7.2\"`, `\"§7.2\"`, `\"Section 7.2\"` and `\"Appendix A\"` all work. A\nparent label returns it and everything beneath it, so `section=\"7\"`\ngives §7, §7.1, §7.2…\n\nA JSON number (`7`, `7.2`) is tolerated, but a number drops trailing\nzeros, so `7.10` arrives as `7.1` and reads the wrong section; the\nreply carries a note when a non-integer number is received.\n\nWith no `section`, returns that RFC's indexed outline: every section\nwith its title and size. That is the way to find the citation you\nwant, and it is also what a miss returns — so a wrong or unindexed\nlabel shows you what *is* available instead of a bare negative.\n\n**Not every section is indexed.** Front and back matter — status of\nthis memo, copyright, authors' addresses, the reference list — is\nexcluded, so a gap in the numbering means \"exists but not\nsearchable\", not \"does not exist\".\n\nThis is the document text, so it *is* quotable — unlike `get_rfc_info`,\nwhich returns catalogue metadata only.\n",
+      "description": "Read verbatim RFC outline (omit `section`) or section (`'7.2'`, `'A.1'`) from the RFC text corpus, with live rfc-editor.org fallback when enabled.",
       "inputSchema": {
         "properties": {
           "rfc": {
@@ -940,7 +940,7 @@
     "get_session_log": {
       "name": "get_session_log",
       "title": "Session telemetry log",
-      "description": "Return recent per-request telemetry from THIS MCP server\nprocess — a diagnostic facility for investigating\nclient-side stalls/timeouts. Only registered when the\nserver was launched with `IETF_LLM_DEBUG_LOG=1`.\n\nEach tool call emits a sequence of events keyed by request\nid: `offload_start` (dispatched off the event loop),\n`thread_started` (anyio worker picked it up — gap from\n`offload_start` is the thread-pool queue wait),\n`thread_returned` or `thread_error`, and `offload_end`\n(always emitted, with `status` ∈ ok / timeout / exception\n/ unknown). A daemon thread also writes a `heartbeat` event\nevery 10s so an idle process is distinguishable from a\nwedged one.\n\nReturns a JSON object with `path` (the full log file on\ndisk), `enabled`, `event_count`, and `events`. If the\nclient is reporting a stall, call this with `since_seconds`\ncovering the stall window to get just the relevant tail\n(applied to the last `limit` events).\n\nArgs:\n    limit: Max events to return from the tail (default 200;\n        capped at 1000, and 0 means the cap).\n    since_seconds: If set, only return events from the last\n        N seconds of process time.\n",
+      "description": "Return recent per-request timing telemetry lines from this stdio session's debug log.",
       "inputSchema": {
         "properties": {
           "limit": {
@@ -988,7 +988,7 @@
     "grep_corpus": {
       "name": "grep_corpus",
       "title": "Grep corpus",
-      "description": "Exact-string or regex search over a corpus's files. Returns matching\nlines as file and line number (with the chunk, where indexed) and how many\nfiles were scanned. Offline; no embedding index needed.\n\n**Use it when the exact token is the question, and for any negative claim**\n(\"has X ever been said or cited here?\"): a `search_corpus` miss is weak\nevidence, while a zero here is a finding. For meaning rather than spelling,\nuse `search_corpus`.\n\nRevisions of published or replaced drafts aren't embedded, so search them\nhere. Only revisions on disk are scanned: a group gather fetches just the\ncurrent one (`draft=` fetches all), so a zero says nothing about the rest.\n\n**A match is within one line** (lines end only at `\\n`, so numbers match\n`read_file_section`; a form feed doesn't end one). A phrase broken by mail\nwrapping is missed: search the most distinctive token (`8890`, not\n`RFC 8890`), then widen.\n\n**`corpus=\"rfcs\"`** searches the text of the whole RFC series, which\n`search_rfc_text` (semantic) can't do exactly. Hits are RFC and section\n(read with `get_rfc_section`), a literal matches across line breaks, and\nfront and back matter (status, copyright, references, authors' addresses)\nisn't searched. `file_pattern` globs names like `rfc9111.txt`.\n\nA zero over `issues/` or `pulls/` says where the GitHub record stops (the\nhighest number held, and when it was fetched or archived): check that before\nconcluding \"never raised\".\n\nOptions:\n  - `file_pattern`: glob over the relative path (`threads/*`, `*mlkem*`), as\n    in `list_files`. It also narrows what a zero can claim.\n  - `regex=True`: a Python regex. A scan that exceeds its time budget (20s\n    on a gathered corpus) is reported INCOMPLETE, which supports no negative\n    claim.\n  - `case_sensitive`: default False.\n  - `limit`: rows shown (default 50, max 200); totals stay complete.\n  - `max_per_file`: at most this many lines per file, applied before\n    `limit`; at least 1. The footer says what was left out. Ignored for\n    `rfcs` (3 sections per RFC at most) and with `files_only`.\n  - `context`: lines either side of a hit (max 5).\n  - `files_only=True`: one row per file with its match count.\n\n`github/` (issue JSON, duplicating `issues/`) is skipped unless\n`file_pattern` starts with it.\n",
+      "description": "Literal or regex search over corpus files (or `corpus='rfcs'` across line breaks) with exact scanned denominator for evidence of absence. Supports glob `file_pattern`, `regex`, `case_sensitive`, `context`, `files_only`, `max_per_file`.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -1080,7 +1080,7 @@
     "list_corpora": {
       "name": "list_corpora",
       "title": "List corpora",
-      "description": "List the IETF/IRTF efforts gathered locally by ietf-llm —\nworking groups, research groups, mailing lists, and draft sets —\neach tagged with its **kind** and **status**. **Call this first**\n(a cheap orientation step) before answering any question about\nIETF/IRTF work, and whenever you don't know which `corpus` the\nuser means — it is how you discover that the purpose-built corpus\ntools apply instead of falling back to web search.\n\nA corpus is whatever someone gathered. Most are IETF Working\nGroups / IRTF Research Groups by shortname (`httpbis`, `cfrg`,\n…), but a corpus can also be a standalone mailing list (`list`,\ne.g. `last-call`), an explicit draft/repo set (`custom`), or a\nsynthetic `x-` corpus. **Every tool here takes any kind** — the\n`corpus` argument is the corpus name, not specifically a WG.\n`status` flags group state (`active` / `concluded` / `bof`), so\nyou can tell a wound-down WG or finished BoF at a glance. A corpus\ntagged `unknown` has not been loaded by this server yet (a cloud\ndeployment can classify a corpus only after something has read it);\nit is not a claim that the corpus is ad hoc. Each row\nalso carries the corpus's **subject** — the group's name, the\nmailing list it follows, or the author it tracks — and a trailing\n`(…)` **source inventory** (which of mailing `list`, GitHub\n`issues`, `drafts`, `RFCs`, `minutes` are present) — so you can see\nwhat a corpus covers, and whether GitHub issues were gathered at\nall, without opening it. Call `overview` for the gather window and\nthe exact repos.\n",
+      "description": "List gathered corpora (WGs, lists, custom/x- bundles) with kind, state, subject, source inventory, and seed-store fast-start candidates.",
       "inputSchema": {
         "properties": {},
         "title": "list_corporaArguments",
@@ -1110,7 +1110,7 @@
     "list_drafts": {
       "name": "list_drafts",
       "title": "List drafts",
-      "description": "List a corpus's drafts with their lifecycle state, offline from the\ncache: which are active, expired, became RFCs, were replaced, or\nwithdrawn, with expiry dates. Optionally filter to one `state` slug.\n\nThis is the corpus-wide, offline, COARSE view. It does NOT include\nWG-process state (WG Last Call, IESG evaluation) for a single draft —\nfor that use `draft_status` (live, one draft by name). Adoption is\nderivable from the draft name (`draft-ietf-<wg>-` is adopted). Always\navailable; `draft_status` is authoritative where the live path is on.\n",
+      "description": "Offline coarse lifecycle state (active/expired/RFC/replaced/withdrawn) for a corpus's drafts. Use `draft_status` for live WG/IESG state.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -1153,7 +1153,7 @@
     "list_files": {
       "name": "list_files",
       "title": "List corpus files",
-      "description": "Inventory a corpus's ietf-llm cache: files with\nsizes and chunk counts.\n\n`pattern` is an optional glob over the relative path, e.g.\n`\"threads/*mlkem*\"`, `\"meetings/ietf125/*\"`, `\"issues/*/155.md\"`.\nUse it instead of dumping the whole inventory when you already know\nroughly what you're after — a\nlong-running corpus can have 1000+ files. With no `pattern`, a\ncorpus whose full listing passes 40,000 characters is summarised by\ntop-level directory (file count, total bytes) under a `PARTIAL\nRESULT` banner that names `pattern=` globs, each of which fits. A\nlong listing under a `pattern` is cut at the same budget and names\nglobs that fit.\n\n`(digest)` rows are the per-corpus summary digests — read them via\n`read_digest`, not `get_chunk_text`.\n",
+      "description": "List files in a corpus cache (optional glob `file_pattern`, e.g. `threads/*` or `meetings/ietf125/*`; `%` SQL LIKE is refused).",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -1203,7 +1203,7 @@
     "list_milestones": {
       "name": "list_milestones",
       "title": "List milestones",
-      "description": "Charter **milestones across groups**, soonest due first — \"what is\ndue this quarter\", \"which milestones are overdue\", \"what is `httpbis`\ncommitted to\".\n\nFilters:\n  - `group`: one group's acronym (also shows milestones of a concluded\n    group).\n  - `area`: an area acronym or name.\n  - `status`: `open` (default; includes needs-review), `overdue`,\n    `done`, or `all`.\n  - `due_before` / `due_after`: ISO dates (YYYY-MM-DD).\n  - `include_closed_groups`: milestones of concluded groups are\n    omitted by default.\n\nThese are the dates the group recorded in the Datatracker. They are\ntargets, frequently missed and slow to be updated, so `overdue` is\nnot evidence a group is stalled. Dropped milestones are never shown.\n",
+      "description": "Charter milestones across groups, soonest due first. Filter by `group`, `area`, `status` (`open`/`overdue`/`done`/`all`), `due_before`/`due_after`.",
       "inputSchema": {
         "properties": {
           "group": {
@@ -1294,10 +1294,86 @@
         "openWorldHint": false
       }
     },
+    "meeting_agenda": {
+      "name": "meeting_agenda",
+      "title": "Meeting agenda",
+      "description": "Live sessions for an IETF or interim meeting plus clickable Datatracker agenda URL. Omit `meeting` for current/next IETF; filter by `groups` and/or venue-local `date` (`YYYY-MM-DD`).",
+      "inputSchema": {
+        "properties": {
+          "meeting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "title": "Meeting"
+          },
+          "groups": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Groups"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Date"
+          }
+        },
+        "title": "meeting_agendaArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "meeting_agendaOutput",
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Meeting agenda",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
     "meeting_schedule": {
       "name": "meeting_schedule",
       "title": "Meeting schedule",
-      "description": "A group's **live** meeting schedule from Datatracker — its session\nlogistics at an IETF meeting (building an agenda is the obvious\ncase). The live counterpart to the offline gathered record\n(`meetings`).\n\nHandles both **numbered** meetings (e.g. `126`) and **interim**\nmeetings (e.g. `interim-2026-aipref-05`). Returns every session the\ngroup has at that meeting (a WG can have two), each with the\nvenue-**local** weekday/date and start–end time (converted from the\nagenda's UTC, DST-correct), the room, the Datatracker session id,\nand the agenda/minutes links. Numbered meetings add both Meetecho\nURLs (remote + onsite); interims have no onsite room, so they carry\nthe agenda's free-text remote instructions (a Meetecho URL, a Teams\nnote, …) instead.\n\nCancelled sessions and the vacated slot of a rescheduled one are\nomitted. **Omit `meeting`** to list the group's upcoming meetings\n(numbered + interim) — the way to discover an interim id, which isn't\nguessable; a meeting stays listed until its last day has passed, even if\nthe group's only session there was cancelled.\n\nLive (short TTL + freshness stamp; it reaches the network). Times\nare venue-local — never quote the UTC start as the local time.\n\nArgs:\n    corpus: The Working Group shortname (e.g. `httpbis`).\n    meeting: A numbered meeting (`126`) or interim id\n        (`interim-2026-aipref-05`); omit to list upcoming meetings.\n",
+      "description": "Live Datatracker sessions for one group at a numbered or interim meeting (venue-local times, rooms, Meetecho/agenda links). Omit `meeting` to list upcoming meetings.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -1350,7 +1426,7 @@
     "meetings": {
       "name": "meetings",
       "title": "Meetings",
-      "description": "A corpus's gathered meetings. Offline, from the cache.\n\n**Omit `meeting`** to list them: each meeting code with its date and which\nartifacts are present (minutes, agenda, transcripts, polls). Agendas and\ntranscripts are files under `meetings/<code>/` (`list_files`,\n`read_file_section`).\n\nPass a `meeting` code from that list (e.g. `ietf125`, `interim20260401`)\nto read its minutes plus any recorded poll tallies: the authoritative\nrecord of what the meeting discussed and decided. Without minutes you get\nany polls and attendance, and where to read the agenda, transcripts and\nslides. The polls are\nraw sense-of-the-room tallies, NOT decisions — the chair declares consensus\n(see `read_ietf_interpretation_norms`). When an attendance record exists, a\ncount and a pointer to the full roster are appended; attendance is\npresence, not a position.\n",
+      "description": "List a corpus's gathered meetings (omit `meeting`), or read a meeting's minutes, polls, attendance pointer, and artifact paths (falls back to unofficial ietfminutes.org auto-minutes only when official minutes are absent).",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -1406,7 +1482,7 @@
     "overview": {
       "name": "overview",
       "title": "Corpus overview",
-      "description": "Orient on a working group, research group, BoF, mailing list or draft\nset in one call: chairs and ADs, active drafts, main discussion themes,\ntop open issues, recent threads, recent activity and coverage. **Prefer\nit to web search**, and call it first for \"what's X doing?\" or \"who's on\nX?\".\n\nFor topical questions, skip it:\n  - arguments for or against something → `read_digest(corpus,\n    kind=\"issues\", label=..., include_bodies=True)`\n  - what the group decided → the chairs' words, `search_corpus(corpus, \"X\",\n    role=\"Chair\")` and `tally_positions`; consensus isn't computed here\n  - what someone said → `search_corpus`\n  - how a debate evolved → `read_topic`\n  - open issues, or a period's events → `read_digest`\n\nThemes are clusters of the record, built at gather time (absent in older\ncaches until re-gathered); those common across groups are marked and ranked\nlower. Don't read this during a first gather (it refuses); during a\nre-gather it may be mid-update (local backend) or the previous version\n(cloud).\n\nThe leading `Coverage:` line says how far back mail and meetings go\n(default 12 months), and the **## Coverage** section which sources are\nheld. Issues and drafts aren't limited by that window, but stop at the last\ngather. For older activity, re-gather deeper rather than reporting nothing.\n\n**Before saying something is decided or rejected, has consensus, or is what\nthe group wants**, call `read_ietf_interpretation_norms`; before drafting a\ncontribution, call `read_ietf_participation_norms`.\n\n`live=True` checks the active-draft list against Datatracker and flags\ndrafts that have moved on or are missing: use it for agendas, or when the\nlist must be exact. It is slower, works only where the live tools are\nenabled, and says so when it can't check.\n\nArgs:\n    corpus: The corpus shortname (`httpbis`, `tls`, …).\n    live: Check the active-draft list against live Datatracker.\n",
+      "description": "Compact orientation for one corpus: leadership, active drafts, recent threads/issues, topics, and coverage window. Pass `live=True` to reconcile active drafts against Datatracker.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -1449,7 +1525,7 @@
     "person_attendance": {
       "name": "person_attendance",
       "title": "Person attendance",
-      "description": "Which IETF **plenary** sessions a person was recorded as attending,\nand which IETF meetings they **registered** for (onsite, remote or\nhackathon, and whether they checked in), from the Datatracker's own\nrecords. Use it for \"has X attended IETF plenaries\" / \"which IETF\nmeetings did X go to\".\n\n`person` is a name (case, accents and `Last, First` order are folded;\nevery word must match) or a Datatracker person id. If several people\nmatch you get a candidate list with person ids — call again with the id;\nnever guess between them.\n\nOffline from a mirrored record, refreshed daily by `ietf-llm`\nhousekeeping, so it works on a read-only server. Where the record is not\ngathered yet and live lookups are enabled, it answers directly from the\nDatatracker.\n\nPlenary attendance only starts at **IETF 108 (July 2020)**, and\nregistration at the meeting the answer names: for earlier meetings\nthere is no data, so absence says nothing. Registering is not\nattending, and neither record is a position; do not state that someone\ndid not attend from them.\n",
+      "description": "Plenary IETF meeting attendance record for a person (local record or live Datatracker fallback). Presence is not a technical position.",
       "inputSchema": {
         "properties": {
           "person": {
@@ -1487,7 +1563,7 @@
     "posted_drafts": {
       "name": "posted_drafts",
       "title": "Posted drafts",
-      "description": "**Which Internet-Draft revisions were posted in a date range**, across\nevery group and individual submissions too. **Live** from Datatracker.\n\nUse this for \"what drafts came out last week\", \"what's new on <topic>\nsince the meeting\", or to find drafts relevant to a topic *before*\nchoosing a corpus to gather. It needs no gathered corpus. For one\ndraft's state use `draft_status`. For a gathered group's drafts over\ntheir whole life use `list_drafts`.\n\nOne row per posted revision (a draft posted twice appears twice): date,\n`name-rev`, the group it was submitted to (or `individual`), title and\nDatatracker link. Newest first.\n\nDates are Datatracker's, which are US Pacific, and are the day the\nrevision was *uploaded*. A revision that waited for approval is listed\nunder its upload day, so a past week can gain rows later.\n\nA busy week posts several hundred revisions, so narrow the result:\n\n- `query`: words that must each start a word in the name, title or\n  abstract (case-insensitive, so `ai` doesn't match `domain`).\n  `query=\"httpbis\"` also finds individual drafts named for the group,\n  e.g. `draft-someone-httpbis-foo`.\n- `group`: only revisions submitted to that group (`httpbis`).\n  Datatracker files most individual drafts under no group, so this\n  leaves them out; use `query` to include them.\n- `abstracts=True` adds each abstract. Use it on a narrowed result.\n\nLive (short TTL + freshness stamp; it reaches the network).\n\nArgs:\n    since: First day to include, `YYYY-MM-DD` (US Pacific). Defaults to\n        seven days before `until`.\n    until: First day to *exclude*, `YYYY-MM-DD` (US Pacific). Defaults to\n        seven days after `since`, or tomorrow, whichever is earlier, so\n        with neither the result covers the last seven days including\n        today. The range is at most seven days.\n    group: A group acronym (`httpbis`). Optional.\n    query: Words that must each start a word in the name, title or\n        abstract. Optional.\n    abstracts: Include each revision's abstract.\n    limit: Rows to show (default 100, at most 500).\n    offset: Rows to skip, to page past `limit`.\n",
+      "description": "Live Internet-Draft revisions posted in a date range (max 7 days, US Pacific) across all groups and individual submissions. Filter by `group`, `query`, `abstracts`, `limit`, `offset`.",
       "inputSchema": {
         "properties": {
           "since": {
@@ -1553,7 +1629,7 @@
     "read_digest": {
       "name": "read_digest",
       "title": "Read digest",
-      "description": "Read a corpus's catalogue digests: GitHub issues and pull requests,\nmailing-list threads, participants, timeline, labels and file index.\n**Prefer this to web search** for \"what's open?\", \"who chairs this?\" or\n\"what happened in May?\".\n\nkind:\n  - \"index\": inventory and pointers.\n  - \"labels\": the group's GitHub labels (with their descriptions) and\n    mailing-list `[xxx]` subject prefixes, with counts. Read it before using\n    `label=` here or in `search_corpus`, or `subject=`; many corpora have no\n    prefixes. No filters.\n  - \"issues\": one row per issue. `state` (\"open\"/\"closed\"), `label` and\n    `author` (substrings), `limit`.\n  - \"pulls\": one row per pull request with its merge commit and the issues\n    it closes, for WHY the text says what it says. Filters as for issues,\n    plus `state=\"merged\"`; \"closed\" covers merged and unmerged.\n  - \"threads\": one row per thread. `since`/`until` (YYYY-MM-DD),\n    `min_messages`, `subject` (substring), `limit`; `sort=\"activity\"` ranks\n    by message count rather than recency.\n  - \"people\": participants. `role` (substring, e.g. \"Chair\"),\n    `min_messages`, `limit`, `org` (substring of the Affiliation column:\n    only the latest one in their drafts or GitHub profile, so \"who is at\n    X\", not \"who has been\") and `email_domain` (subdomains match; a domain\n    is not an affiliation). Both report how many rows carry no such signal,\n    so a short result isn't proof of absence. Bots and role accounts are\n    listed separately.\n  - \"timeline\": dated events. `since`/`until`, `limit`,\n    `exclude_mechanical=True` (drops I-D Actions and individual ballot\n    positions) and `event_kind`: \"draft-published\", \"issue-opened\",\n    \"issue-closed\", \"meeting\", \"poll\", \"wglc\", \"adoption-call\",\n    \"charter-approved\", \"chair-appointed\", \"chair-departed\", \"group-state\",\n    \"doc-adopted\", \"doc-iesg\", \"doc-rfc\", \"doc-lc\" (IETF Last Call),\n    \"doc-wglc\" (WG/RG Last Call), \"ballot\". A standing \"ballot\" DISCUSS\n    blocks publication: don't report the document as approved.\n\n`include_bodies=True` (issues and pulls) adds each record's frontmatter and\nopening description, so \"arguments for and against X\" takes one call.\nComment and review threads are not included (`get_chunk_text`,\n`read_file_section`). Narrow with `label=` or `state=`.\n\nFilters combine (AND) and `limit` applies after them; a filter the kind\ndoesn't support is rejected. A reply over 40,000 characters is cut and\nmarked `PARTIAL RESULT`: narrow it, or pass `full=True`. \"labels\" is never\ncut.\n",
+      "description": "Query a corpus catalogue digest: `kind` in `index`, `labels`, `issues`, `pulls`, `threads`, `people`, `timeline`. Filter by `state`, `label`, `author`, `role`, `since`/`until`, `subject`, `org`, `email_domain`, `event_kind`, `min_messages`, `include_bodies`, `limit`.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -1767,7 +1843,7 @@
     "read_file_section": {
       "name": "read_file_section",
       "title": "Read file section",
-      "description": "Read a bounded section of any file in a corpus's\nietf-llm cache (per-thread files, per-issue files, drafts,\nslides, transcripts, minutes; RFC bodies only when gathered with\n`--rfcs`; RFC text is otherwise `get_rfc_section`). Default 400 lines\nper call; the caller can raise `max_lines` up to a hard cap of 5000.\nA result is also cut at about 40,000 characters, whichever bound\ncomes first, so a thread with a pasted log can't blow the context\nwindow. A cut read carries a `PARTIAL READ` banner before and after\nthe file text, naming the `start_line` to continue from; the banner\nis not part of the file. In a thread, issue or PR file the banner\nalso names the message the cut fell in and the messages not yet\nread. Prefer `search_corpus` / `get_chunk_text` for very large\nfiles.\n\n`author=\"<substring>\"` (thread, issue and PR files) returns only\nthe messages whose sender's name contains it, case-insensitively,\nin full -- \"everything Alice said in this thread\" -- and names the\nsenders it matched. It matches the name only, not the role tag after\nit, and not an email address: the files carry display names (a\nsender without one appears as the address's local part). Like\n`search_corpus(author=)` it matches the **sender**: their messages\nkeep the text they quote, and someone else quoting them is not\nmatched. `start_line` is still a line of the file; `max_lines` caps\nthe lines returned.\n",
+      "description": "Read verbatim lines (`start_line`, `max_lines`) from a gathered file (mail thread, issue, minutes, agenda, transcript, draft). Bounded by 24k chars; check `PARTIAL READ` banners.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -1832,7 +1908,7 @@
     "read_ietf_interpretation_norms": {
       "name": "read_ietf_interpretation_norms",
       "title": "IETF interpretation norms",
-      "description": "Return the interpretive norms for reading an IETF corpus:\nhow consensus works (chair-declared, not vote-counted), how\nto attribute positions (individuals, not employers), and\nwhy mailing-list confirmation — not meeting agreement —\nis the binding decision.\n\n**Call this before writing any sentence that asserts a collective\noutcome** — that something is settled, decided, resolved, agreed,\nor rejected, that there is consensus, or what \"the WG thinks/wants\".\nThe trigger is grammatical, not a self-assessment: reporting what a\nnamed individual said is free; any claim about where the *group*\nlanded is gated, however confident you are. Not needed for catalogue\nlookups (`read_digest`), text fetches (`read_file_section`), or\nstructural questions (`overview`). The content is stable across\ncorpora — one call per session is enough. For the write side\n(drafting a contribution), see `read_ietf_participation_norms`.\n",
+      "description": "MANDATORY before asserting consensus or a collective WG outcome (settled, agreed, rejected, 'the WG wants'). One call per session.",
       "inputSchema": {
         "properties": {},
         "title": "read_ietf_interpretation_normsArguments",
@@ -1862,7 +1938,7 @@
     "read_ietf_participation_norms": {
       "name": "read_ietf_participation_norms",
       "title": "IETF participation norms",
-      "description": "**Mandatory before drafting any contribution** — before you\nwrite a single line of a mailing-list message, a reply in a thread, a GitHub\nissue or comment, a review, or a consensus/position statement:\nany text that will go into the record under a person's name. Read\nthis FIRST, not as an afterthought; reading the *interpretation*\nnorms does not substitute. The moment a task turns from reading the\ncorpus to producing a contribution — \"write/draft an email to the\nworking group\", \"reply to this thread\", \"respond on the list\",\n\"file/comment on an issue\", \"compose a mailing-list message\" — call this.\n\nCovers: the human is accountable and sends (you only draft),\ndisclosing AI involvement and how closely supervised, the register\nto match (terse, technical, no AI tells), staying on-charter,\nengaging existing work rather than dropping new ideas cold, not\nre-litigating settled questions or manufacturing consensus signal,\nand where AI help is uncontroversial (summarise/translate, explain\nABNF/YANG). Authoring Internet-Drafts is out of scope. Stable\nacross corpora — one call per session is enough. For\nreading/characterising a corpus, see\n`read_ietf_interpretation_norms`.\n",
+      "description": "MANDATORY before drafting ANY contribution under a participant's name (list mail, reply, GitHub issue/comment, review). One call per session.",
       "inputSchema": {
         "properties": {},
         "title": "read_ietf_participation_normsArguments",
@@ -1892,7 +1968,7 @@
     "read_topic": {
       "name": "read_topic",
       "title": "Read topic",
-      "description": "Read a debate on a topic as a narrative: the mailing-list messages and\nGitHub issue comments that match `query`, oldest first, with author, date,\nrole, URL and body. **Prefer this to web search** for how a discussion\nevolved. For which threads discuss something, use\n`search_corpus(group_by=\"file\")`.\n\n**It reports what individuals said, never an outcome.** Before asserting one\n(decided, agreed, rejected, consensus, what the group wants), call\n`read_ietf_interpretation_norms`; for what the chairs declared, use\n`search_corpus(role=\"Chair\")` or `tally_positions`.\n\n**It is a relevance-ranked slice, not a complete thread.** Non-matching\nmessages are left out, and weak matches (low `rel=` score) may be off-topic.\nThe header says when more matched than were shown. Where matches span\nthreads, a **thread map** gives matched, shown and (for mail) total messages\nfor up to eight of them. **Thread links** lists renamed (`was:`) and cited\nthreads; an outcome is often posted under a new subject. For completeness,\nraise `limit`, scope with `file_pattern`, or read a thread with\n`read_file_section`.\n\n  - `since` / `until`: ISO dates, both inclusive.\n  - `file_pattern`: glob over the path (`issues/org-repo/155.md`,\n    `threads/2026-04-*mlkem*`).\n  - `limit`: how many matching messages to anchor on (default 20, max 50).\n    Output is capped at 60 messages, and says so.\n  - `include_replies`: also include every reply under a match, matching or\n    not. Threads only: issue comments are linear.\n  - `body_chars`: lower the per-message cap (4000 is the default and the\n    maximum; min 100). A truncated body points at `get_chunk_text`.\n\nDrafts and transcripts are excluded. Needs the embedding index, which gather\nbuilds by default.\n",
+      "description": "Chronological debate timeline for a topic across threads and issues, fetching full messages and optional reply descendants.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -1993,7 +2069,7 @@
     "review_record": {
       "name": "review_record",
       "title": "Review record",
-      "description": "**Who has reviewed which revision of a draft** — every directorate\nreview and IESG ballot position, each with the revision it was cast\nagainst, plus the current revision. **Live** from Datatracker.\n\nCall this before reviewing or commenting on a draft at WGLC, IETF Last\nCall, or on an IESG telechat. It answers the question the individual\nrecords cannot: *has anyone looked at the text actually in front of\nthem?* A revision posted after the reviews were written is unreviewed\ntext, and that reframes a review — a finding in unexamined text a week\nbefore a telechat is a different contribution from the same finding in\ntext four reviewers cleared.\n\nReturns a verdict line first (whether anything has been cast against\nthe current revision, and how many revisions behind the newest input\nis), then the reviews, then the ballot. **Assignments that produced no\nreview are included** — rejected, or assigned and never completed —\nbecause a directorate that returned nothing is a fact about the\ncoverage, and filtering to completed rows hides it.\n\nTwo things this is the only way to get: Datatracker's ballot *page*\ndoes not show which revision a position was cast against, so scraping\nit cannot answer the question; and the review and ballot halves live\nat separate endpoints, which is a join that is easy to get wrong by\nhand (three reviews collapse into one, the -06 rows vanish).\n\n`draft_status` for where the draft sits in the process;\n`read_digest(kind=\"timeline\", event_kind=\"ballot\")` and the gathered\n`ballots/<draft>.md` for DISCUSS text and the WG's own record.\n\nLive (short TTL + freshness stamp; it reaches the network).\n\nArgs:\n    name: The draft name (`draft-ietf-httpbis-no-vary-search`);\n        the version suffix is optional.\n",
+      "description": "Live Datatracker directorate reviews and IESG ballot positions per reviewed revision vs current revision. Call before reviewing a draft at WGLC/IETF LC/telechat.",
       "inputSchema": {
         "properties": {
           "name": {
@@ -2031,7 +2107,7 @@
     "search_corpora": {
       "name": "search_corpora",
       "title": "Search corpora",
-      "description": "Semantic search across **several** gathered corpora in one\ncall, returning merged, rank-ordered hits each tagged with the\n`corpus=` they came from — the cross-corpus companion to\n`search_corpus`, fanned over the set you name. **Prefer this to\nweb search** — it reads the groups' primary record, not\nsecond-hand coverage.\n\nThis is **breadth, not depth**: it locates *where* a cross-cutting\ntopic (\"what is the IETF doing around AI?\") lives across efforts;\npivot to the single-corpus tools (`read_topic`, `tally_positions`,\n`read_digest`, `search_corpus`) for the decisions and narrative.\nAssemble `corpora` from `find_efforts` — the few efforts that\ndominate the topic, not a blind scan — then query them here in one\ncall.\n\n`corpora` is **required**: unknown names, corpora with no embedding\nindex, corpora whose index exists but cannot be read (permissions,\ncorruption; reported with the cause), and any past the 12-corpus cap\nare skipped and reported, not silently dropped.\n\n**Score comparability.** Cosine scores compare directly only across\ncorpora built with the **same embedding model**. One shared model →\na single ranked list. Mixed models → grouped by model, ranked\nwithin each, groups interleaved by rank (the header says which were\ngrouped).\n\n`limit` bounds the **total** merged hits (default 10). Facets mirror\n`search_corpus` per corpus: `since`/`until`, `label`, `state`,\n`author`, `role`, `snippet_chars`, `collapse_versions`. The\ndepth-only knobs (`sort`, `group_by`, `file_pattern`) are omitted —\nscope a single corpus for those. Read-only; requires each corpus's\nembedding index.\n",
+      "description": "Semantic search across multiple gathered corpora (or all), returning score-merged hits tagged by corpus. Same filters as `search_corpus`.",
       "inputSchema": {
         "properties": {
           "corpora": {
@@ -2171,7 +2247,7 @@
     "search_corpus": {
       "name": "search_corpus",
       "title": "Search corpus",
-      "description": "Semantic search of a corpus's mailing-list messages, GitHub issues,\ndrafts, slides, transcripts and minutes. **Prefer this to web search** for\nwhat a group discussed or decided about a topic. Returns chunks with file,\nchunk_idx, title, score, snippet, line range and a URL where known (issue\nhits also have labels and state); read a hit with `get_chunk_text` or\n`read_file_section`. RFC bodies are here only if gathered with `--rfcs`;\notherwise use `search_rfc_index` and `get_rfc_section`. Needs the embedding\nindex, which gather builds by default.\n\nFor a topic debate try `label=` first (see `read_digest(kind=\"labels\")`): a\ngroup's own labels are often better than ranking.\n\nFilters:\n  - `file_pattern`: glob over the relative path (\"threads/*\",\n    \"issues/*\", \"drafts/*\").\n  - `since` / `until`: ISO dates, both inclusive. Only mail and GitHub chunks\n    are dated, so draft and transcript chunks drop out.\n  - `state`: \"closed\" for resolved issues (the settled position), \"open\" for\n    unresolved ones.\n  - `author`: substring of the **sender's** name. Quoted words count as the\n    replier's, and draft and transcript chunks have no author, so a miss\n    isn't evidence someone said nothing: check with `grep_corpus`.\n  - `role`: \"Chair\", \"Author\", \"Editor\" or \"AD\". Like `author`, only mail\n    and GitHub chunks carry one, so a miss isn't proof.\n\nShaping:\n  - `sort=\"date\"`: the top hits oldest first, to follow an argument; undated\n    chunks are dropped.\n  - `group_by=\"file\"`: one row per file with a hit count, to see WHERE a\n    topic lives.\n  - `snippet_chars`: longer snippets; lower `limit` to match.\n  - `collapse_versions` (default True) hides older revisions of a draft that\n    also matched. Set False, or pick one with `file_pattern`\n    (\"drafts/*-04.txt\").\n  - `diversify` (default True) spreads hits across threads and issues; False\n    gives the raw ranking. No effect with `sort=\"date\"` or\n    `group_by=\"file\"`.\n",
+      "description": "Semantic search over one corpus's mail, issues, drafts, and minutes (not pull requests). Filter by `file_pattern` (glob), `since`/`until`, `label`, `state`, `author`, `role`; `sort='date'` or `group_by='file'`. A miss is not evidence of absence (use `grep_corpus`).",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -2349,7 +2425,7 @@
     "search_rfc_index": {
       "name": "search_rfc_index",
       "title": "Search RFC index",
-      "description": "Search the **published RFC series** by words in titles and\nkeywords, returning a compact markdown list. A bare RFC number\n(e.g. \"9110\") short-circuits to that single RFC.\n\nThis is the whole-series index (every RFC, all streams), mirrored\nfrom rfc.fyi — distinct from `search_corpus`, which is semantic\nsearch *within one gathered Working Group*. Reach here for \"find\nan RFC about X\", \"which RFC is X\", \"what's the status of RFC N\";\nreach for `search_corpus` for a corpus's own discussion of a topic.\n\nOptional filters narrow the result set:\n  - `status`: `current` | `obsoleted`\n  - `stream`: `ietf` | `irtf` | `iab` | `independent` |\n    `editorial` | `legacy`\n  - `level`: `std` | `bcp` | `informational` | `experimental` |\n    `historic` | `unknown`\n  - `group`: an IETF working group acronym.\n  - `limit`: max results (default 50).\n\nFollow a hit with `get_rfc_info(rfc)` for full metadata and its\nreference graph. A miss here doesn't show an RFC is unpublished: ask\n`get_rfc_info`.\n",
+      "description": "Search published RFC catalogue metadata by title/keyword or bare RFC number. Filter by `status`, `stream`, `level`, `group`, `limit`.",
       "inputSchema": {
         "properties": {
           "query": {
@@ -2450,7 +2526,7 @@
     "search_rfc_text": {
       "name": "search_rfc_text",
       "title": "Search RFC text",
-      "description": "Search **what RFCs say**, semantically, over the full text of the\nwhole series — returning the RFCs that answer the query, each with\nthe sections that matched.\n\nDistinct from its two neighbours, and the difference matters:\n\n  - `search_rfc_index` searches **titles and keywords** only. Reach\n    for it to find *which* document something is (\"which RFC is\n    HTTP caching\", \"RFCs from the TLS WG\"), and to filter by status\n    / stream / level / group.\n  - `search_corpus` searches **one gathered Working Group's own\n    discussion** — mail, issues, drafts. Reach for it for what a\n    group said about a topic.\n  - This tool searches the **published text of every RFC**. Reach\n    for it when the question is what the specifications actually\n    say: \"when must a cache not store a response\", \"how does QUIC\n    do key update\".\n\n**This is semantic, not literal.** It ranks passages by embedding\nsimilarity and never matches a string, so it cannot answer \"which\nRFCs contain this exact sentence\" or support a claim that some\nwording appears nowhere in the series. For either of those use\n`grep_corpus(corpus=\"rfcs\", pattern=…)`, which scans the same text\nliterally, matches across the 72-column wrap, and reports the number\nof RFCs it scanned so a zero means something.\n\n`rfc` narrows to a single document, which turns this into\nsearch-within-this-RFC — useful when the document is large.\n\nA reply that says this search is **unavailable** (the query could not\nbe embedded with the index's model) ran no search: it is not \"no\nhits\", and `grep_corpus` and `get_rfc_section` still work.\n\nResult size is clamped: `limit` to 50 RFCs, `sections_per_rfc` to 10\nand `snippet_chars` to 2000; the reply says when one was clamped.\nThe reply as a whole stops at about 40,000 characters, and says how\nmany sections it left out.\n\nResults are **sections**, ranked by document. Each snippet is the\npassage that matched (from the matching chunk onward, up to\n`snippet_chars`), so most hits need no follow-up read; use\n`get_rfc_section` for the rest of a section or before quoting at\nlength.\n\nObsoleted RFCs are included and **marked**; the series is the whole\nhistorical record, so check the marker before citing anything as\ncurrent.\n",
+      "description": "Semantic search over the full text of published RFCs (optional `rfc` filter). Marks obsoleted RFCs; use `grep_corpus(corpus='rfcs')` for exact strings.",
       "inputSchema": {
         "properties": {
           "query": {
@@ -2521,7 +2597,7 @@
     "start_gather": {
       "name": "start_gather",
       "title": "Start gather",
-      "description": "Gather a corpus into the local cache: a new one, or a re-gather.\n\nUse it when the corpus the user asks about isn't in `list_corpora`. It may\nwait briefly (`wait`) and report the outcome; a first gather can take\nseveral minutes, so otherwise it returns a progress reply (with a stop\ntoken if this call started the gather) and you poll\n`gather_status(corpus=...)` until `done`. Re-gathers fetch only what\nchanged.\n\nWhile a **first** gather runs, the read tools refuse. A **re-gather** stays\nreadable, flagged as refreshing: on the local backend files change in place\n(counts and file lists can move; only the search index stays the previous\none until swapped), and on the cloud backend readers see the last published\nversion.\n\nThe shape is inferred from what you pass:\n- **Working Group / RG / BoF**: just the shortname (`tls`, `cfrg`). Charter,\n  drafts, meetings, mailing list and GitHub issues are discovered, including\n  the active draft repos (`gather_status` says which were added and which\n  others were found; pass `github` to choose). Without `GITHUB_TOKEN` on the\n  server, rate limits can leave no repos tracked; it retries next gather.\n  RFC bodies aren't gathered: use `search_rfc_index` / `get_rfc_section`.\n- **Mailing list**: the list name (`last-call`).\n- **Custom set**: any label plus `mailing_list` / `draft` / `github`.\n- **Author or new drafts**: `author`, or `new_drafts=True`.\n- **Synthetic**: an `x-` name with explicit sources.\n\nTo extend a corpus, call again with only the new `draft` / `mailing_list` /\n`github`: sources accumulate, and adding one runs even if the corpus is\nfresh. Sources can't be removed from here (CLI/config only).\n\nOne gather runs per corpus, and a few corpora at once; otherwise the reply\nsays \"already running\" or \"queued\". Poll; don't retry or `force`.\n\nA corpus gathered recently (default 6h; 30 minutes after a gather that hit\nIETF or GitHub errors, doubling while they recur) is skipped as fresh. That\nis success: query it. A wider `months` alone is skipped too: add\n`force=True`.\n\nBefore creating a custom or `x-` corpus, existing ones are checked for the\nsame sources; on overlap you get a reuse hint instead.\n\nThere's no option for LLM summaries here; the host's setting applies (CLI:\n`ietf-llm gather <corpus> --summarize`).\n\nArgs:\n    corpus: A WG/RG/BoF shortname, a mailing-list name, or any label.\n    mailing_list: Mailing lists to sync (bare name or full address).\n    draft: Internet-Drafts to track (`draft-foo-bar`; version ignored, all\n        revisions gathered).\n    github: Repos (`owner/repo`) whose issues and PRs to gather.\n    author: Follow this person's drafts: an email (unambiguous),\n        Datatracker person id or exact name.\n    new_drafts: A rolling 'new Internet-Drafts' corpus over `months`.\n    months: Months of mail and meeting history (default 12). 0 means all:\n        slow, so refused unless `force=True`, and always with `new_drafts`.\n    add_mentioned_drafts: Also pull in drafts the corpus cites.\n    include_related_drafts: Also gather related, unadopted drafts the WG\n        follows. Can be large.\n    force: Re-gather though fresh, or create a custom corpus despite an\n        overlap hint. It never starts a second gather of a running one. Use\n        only when the user wants fresh data.\n    wait: Seconds to wait for completion, also when someone else's gather of\n        it is running. Omit for the default (`IETF_LLM_GATHER_MAX_WAIT`,\n        ~10s), which also caps it; `0` returns immediately.\n",
+      "description": "Gather or refresh a corpus (WG, mailing list, drafts, repos, or x- topic) in the background; covered groups fast-start from seeds. Poll `gather_status` until done.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -2660,7 +2736,7 @@
     "stop_gather": {
       "name": "stop_gather",
       "title": "Stop gather",
-      "description": "Stop an in-flight gather started with `start_gather`.\n\nCooperative and best-effort: the gather ends at its next stage\nboundary or download batch, so this reports that a stop was\n*requested* — poll `gather_status(corpus=...)` until it reports\n`cancelled`. On the cloud backend the partial gather is discarded (not\npublished), so the corpus keeps its previous contents. On the default\nlocal backend the gather writes into the live cache, so files it\nalready wrote stay in place and only the search index is unchanged.\n\nRequires the `token` returned by the `start_gather` call that began\nthis gather: it is the only capability that can stop it, so one\nclient cannot cancel another client's gather. A wrong or missing\ntoken is refused, as is a corpus with no gather in flight. A gather\nrunning on another server instance can report that the stop was not\nrecorded because its status kept changing; call this again.\n\nUse this when a gather is taking too long or was started by mistake\n(e.g. an over-wide `months` window on a busy list) and you want to\nfree the slot rather than wait it out.\n\nArgs:\n    corpus: The corpus whose gather to stop.\n    token: The stop token returned by `start_gather`.\n",
+      "description": "Cancel an in-flight gather using the stop token returned by `start_gather`.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -2703,7 +2779,7 @@
     "tally_positions": {
       "name": "tally_positions",
       "title": "Tally positions",
-      "description": "The procedural record of ONE mailing-list thread, GitHub issue or pull\nrequest.\n\nAt the top, **Chair statements**: chair messages with procedural language\n(consensus call, rough consensus, WGLC, adopting, closing this thread, …),\neach typed `call`, `outcome`, `reminder` (a deadline nudge or moderation) or\n`other`, calls and outcomes first. This is where a decision lives: IETF\nconsensus is **chair-declared**. If a later thread renames this one (`New\n(was: Old)`), the output says so and lists its chair statements too, since\noutcomes are often posted under a new subject (though a rename can be a\ntangent). If none here settles it, try `search_corpus(role=\"Chair\")`;\nfinding none isn't proof there was no decision.\n\nBelow that, a tally by message of explicit phrasings (`+1`, `-1`, `I\nsupport`, `I object`, `LGTM`, conditional support, `DISCUSS`). It is a\n**keyword heuristic, NOT a measure of consensus or support**: never\nreport it as \"N to M\". To count people use the **By author** rollup, not\nthe Summary; use either to find who said something explicit, then read\ntheir message. When coverage (the share of messages it could classify)\nis low, the counts mean little: the **By author** rollup is withheld and\npolls drop their counts. It matches wording, not meaning: an objection\ncan show as no position, or even as low-confidence support. Quoted and\nreported words are ignored; \"I don't support\" in a message's opening\nlines counts as oppose, even after \"I agree\".\n\nOn a pull request, review verdicts (APPROVED, CHANGES_REQUESTED) are not\ncounted: read the file's **Review verdicts:** header line.\n\nBefore characterising an outcome, call `read_ietf_interpretation_norms`.\n\nArgs:\n    corpus: The corpus shortname.\n    file: e.g. `threads/2026-04-12-wglc-mlkem.md`,\n        `issues/org-repo/155.md` or `pulls/org-repo/34.md`. Other files are\n        refused.\n    sections: Take less (the full output can be tens of KB): any of `chair`,\n        `polls`, `authors`, `positions`, `unclassified`. The header, coverage\n        warning and Summary always show.\n    max_authors: Stop each per-person list after N (\"… and M more\"). Chair\n        statements aren't cut, and counts still cover the whole thread.\n",
+      "description": "Survey participant messages on a topic or thread, surfacing chair statements and rough keyword tallies. Tallies are signal, not consensus (call `read_ietf_interpretation_norms`).",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -2773,7 +2849,7 @@
     "which_corpus": {
       "name": "which_corpus",
       "title": "Which corpus",
-      "description": "Route a question to the **already-gathered** corpus it belongs to,\nwhen the user gives a topic but names no working group. Embeds the\nquestion and ranks gathered corpora by similarity to their topic-map\ncentroids; returns the ranked names with scores, or **abstains** when\nnothing is close.\n\nThis is the \"which corpus did they mean\" step. It is distinct from\n`find_efforts`, and the two answer different questions:\n  - `which_corpus` ranks what is **already cached here**, by your\n    actual gathered content — use it to pick the corpus for a question\n    like \"where is 0-RTT replay discussed?\" without naming one.\n  - `find_efforts` ranks the **Datatracker catalog** (mostly\n    *un-gathered* efforts) to decide what to gather next.\nWhen unsure which to reach for: have a question about a topic that is\nprobably already gathered → `which_corpus`; exploring what the IETF is\ndoing about a subject you may not have gathered → `find_efforts`.\n\nIt is a **router, not a searcher**: it does not read content. Follow a\nconfident result with `search_corpus(corpus, query, ...)` (or\n`search_corpora` to compare a few) — the score is topic proximity, not\nproof the answer is there. When it abstains (top score below the\nconfidence floor), fall back to `find_efforts` rather than forcing a\nsearch against a low-confidence guess. Corpora gathered before the\ntopic map shipped have no centroids and are reported as such until\nre-gathered. `limit` caps results (default 8).\n",
+      "description": "Route a topic query to the most relevant gathered corpora using corpus centroids. Use `find_efforts` to discover ungathered groups.",
       "inputSchema": {
         "properties": {
           "query": {
@@ -2818,7 +2894,7 @@
     "find_citations": {
       "name": "find_citations",
       "title": "Find citations",
-      "description": "Who cites what, in an IETF/IRTF effort. `target` is one of:\n\n**An Internet-Draft** (`draft-foo-bar`, `-07` / `.txt` optional): the\nthreads, issues and PRs that cite it, with chunk_idx and an excerpt. For\n\"is this draft being discussed, and where?\".\n\n**A GitHub issue or PR** (`owner/repo#N` or its URL): the messages citing\nit. A bare `#N` in a thread counts only when one gathered repo has that\nnumber and the message falls between the item's opening and 60 days after\nits last update (120 for #20 and up), so an old item cited by number alone\ncan be missed. `[subject]` marks a thread whose first subject names the\nitem. Items cited by URL but not gathered are listed, marked so. Bot\nmessages aren't counted.\n\n**A message file** (`threads/<file>.md`, `issues/<repo>/<n>.md`,\n`pulls/<repo>/<n>.md`; `chunk_idx` scopes to one message): links by archive\npermalink, in either form (mailarchive or w3.org/mid). **Inbound** is who\ncites it (a thread file only; for an issue or PR pass `owner/repo#N`),\n**Outbound** what it cites, as a local `file` / `chunk_idx` or flagged\nexternal. For a thread, **Opens by citing** names the one other thread its\nfirst gathered message cites, when it cites no other message, and **Threads\nthat open by citing this** gives the reverse: often a split or follow-on (a\nreply opener or a stock footnote shows neither). For tracing a dispute,\nappeal or split to its origin.\n\n`file_pattern` (draft and issue / PR targets) is a glob over the citing\npath (`issues/*`, `threads/2025-*`). A reply is capped at 40,000\ncharacters, shared between issues, pulls and threads, newest kept; a capped\none says `PARTIAL RESULT` and names globs that reach the rest.\n",
+      "description": "Find threads, issues, and messages citing a draft, RFC, issue (`#N`), or URL within a corpus.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -2885,7 +2961,7 @@
     "find_efforts": {
       "name": "find_efforts",
       "title": "Find efforts by topic",
-      "description": "Find IETF/IRTF efforts by **topic** — the entry point\nfor \"what is the IETF doing around X?\" when no working group is\nnamed. Returns a ranked markdown list of working/research groups,\neach tagged with whether it is **already gathered here** (`✓\ncached`); prefer those.\n\nEach row carries the effort's Datatracker **state**: a `bof` row,\nshown as **BoF — pre-WG, not chartered**, is *not* a Working Group —\ndon't read it (or a stray agenda / draft) as one.\n\nThis is the topic→effort discovery step the corpus-first tools\nlack. Reach here when the user gives a *subject* with no obvious\nhome — \"AI\", \"post-quantum\", \"congestion control\", \"email\nsecurity\" — instead of guessing a corpus or crawling Datatracker /\nthe web. It ranks over the official Datatracker group list\n(acronym, name and description) blended with a semantic search of\neach group's **charter**, mirrored locally. It covers active groups,\nBoFs and **concluded** groups; a concluded group is labelled and\nranked well down, below active ones that may match worse. So **for work\nthat may be over**, search again with `state=\"closed\"`: both searches\nanswer \"has the IETF ever chartered a group for X\", the filtered one alone\n\"what became of X\". Read a charter with `get_group_info`. Published work\nwon't surface here — use `search_rfc_index` for the RFC series, and\n`list_corpora` to see what is already cached.\n\nFilters, any of which also keeps weaker charter matches:\n  - `area`: an area acronym or name (`wit`, `sec`, \"Applications and\n    Real-Time\"). Research groups have area `irtf`.\n  - `state`: `active`, `concluded`, `bof`, `dormant`, `proposed`, or\n    `closed` (any group that is over).\n  - `kind`: `wg` or `rg`.\n\nThe playbook: `find_efforts(query)` → present the candidates\n(prefer the cached ones) → gather the **few** efforts that\ndominate the topic (how to add one is in **This session**), not\nall of them, and tell the user what you skipped → query each\ngathered corpus → synthesize. Over-gathering is the failure mode\nto avoid — it is slow and wasteful.\n\n`limit` caps results (default 15).\n",
+      "description": "Find IETF/IRTF working groups, research groups, and BoFs by topic over names, descriptions, and chartered texts. Filter by `area`, `state` (use `state='closed'` for concluded work), or `kind` (`wg`/`rg`).",
       "inputSchema": {
         "properties": {
           "query": {
@@ -2964,7 +3040,7 @@
     "find_related": {
       "name": "find_related",
       "title": "Find related",
-      "description": "Find the chunks most similar to one you already have — a\nnearest-neighbour-by-example search over the same index\n`search_corpus` uses. Where `search_corpus` takes a query\n*string*, this takes an existing chunk (`file` + `chunk_idx`, the\nidentity in every search hit and `get_chunk_text` call) and\nreturns the others closest to it in meaning. The seed chunk is\nexcluded from its own results.\n\nReach for this after a search or a read when you want \"more like\nthis\": other threads making the same argument, prior issues on\nthe same point, the drafts a message is really about — without\nhaving to guess the right query words.\n\n**Cross-surface bridging** is the highest-value use. A topic is\nusually discussed in BOTH the mailing list and a GitHub issue;\nthey sit close together in the index but aren't linked. Seed on a\nthread message and pass `file_pattern=\"issues/*\"` to surface the\nissue(s) that capture it (add `group_by=\"file\"` for one row per\nissue) — or seed on an issue comment with `file_pattern=\"threads/*\"`\nfor the list discussion behind it.\n\nFacets (`file_pattern`, `since`/`until` (both inclusive), `label`,\n`state`, `group_by`, `snippet_chars`, `diversify`,\n`collapse_versions`) behave as in `search_corpus`.\n`collapse_versions=True` (the default) matters when the seed is\nnear a draft: it hides older revisions of a draft when a newer\none also matched, so a query doesn't return `-01`/`-02`/`-03` of\nthe same draft as separate hits. Unlike `search_corpus` this needs no query embedding — it\nreads the seed's stored vector — so it answers even when the\nembedding backend is unavailable.\n\n`chunk_idx` is the 0-based index shown in search hits\n(`chunk=N`). Use `list_files` to see how many chunks a file has.\n",
+      "description": "Find chunks semantically related to an existing chunk (`file` + `chunk_idx`) within a corpus.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -3111,7 +3187,7 @@
     "get_by_url": {
       "name": "get_by_url",
       "title": "Resolve URL to corpus content",
-      "description": "Resolve a citation URL to its cached content in a corpus.\n\nUse this whenever you meet an archive permalink in a message body,\na footnote, or another tool's output and want the gathered record\nbehind it; don't conclude \"not in the corpus\" from a bare URL\nwithout trying here first.\n\nMatching tolerates the incidental spelling differences a mail\nclient adds (trailing slash, `http`/`https`, leading `www.`,\n`<...>` wrapping, `#fragment`). By URL kind:\n\n- **Mailing-list `Archived-At:` permalink** matches one message and\n  returns that chunk, the same shape as `get_chunk_text`. The stored\n  form varies by list: most IETF lists use\n  `https://mailarchive.ietf.org/arch/msg/<list>/<token>`, some (e.g.\n  httpbis) use `https://www.w3.org/mid/<message-id>`. Either form\n  finds the message, whichever one the list stamped.\n- **GitHub issue or pull-request URL** (`.../issues/N`, `.../pull/N`)\n  returns the whole per-issue / per-PR file, not just its header.\n  Pull-request files are not embedded, so they are read from disk.\n- **Draft or charter URL**: a draft's\n  `https://datatracker.ietf.org/doc/<name>/` page or a charter's\n  `Source:` URL returns the file's concatenated content. A draft URL\n  is stamped on every revision, so only the latest revision is\n  rendered and the other revisions' files are listed (read one with\n  `get_chunk_text` / `read_file_section`). Output is capped at about\n  40,000 characters; a longer file ends in a `PARTIAL READ` banner\n  naming the `get_chunk_text` call that continues it.\n- **Minutes or agenda URL**: a\n  `https://datatracker.ietf.org/meeting/<n>/materials/<minutes|agenda>-…`\n  link returns the windows of the gathered minutes or agenda holding\n  that session's document, capped the same way. Sessions that shared\n  one document each have a URL, and any of them resolves.\n- **Transcript URL**: an\n  `https://ietfminutes.org/minutes/<ietfN|YYYY-MM-DD>/<wg>-transcript.html`\n  link with a `#:~:text=` directive (as search hits carry, or as a\n  browser's \"copy link to highlight\" makes) returns the transcript\n  from the paragraph it names, about 6,000 characters on. Without\n  one, or for the `<wg>.html` summary page, it lists the sessions\n  on that page, which holds all of the WG's sessions at the meeting\n  or interim date.\n",
+      "description": "Resolve an IETF mail archive, GitHub issue/PR, or draft URL to its gathered corpus content without web browsing.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -3154,7 +3230,7 @@
     "get_chunk_text": {
       "name": "get_chunk_text",
       "title": "Read chunk",
-      "description": "Get the full text of one or more chunks from a corpus — typically a\nmailing list message, an issue comment, or a draft section, as returned by\n`search_corpus`. Also fetches several at once, and the replies to a message.\n\nIn a thread or issue file `chunk_idx` is the message's `[N]` number (0 is\nthe file header); in other files chunks count from 0.\n\nName them in one of two ways:\n  - `file` + `chunk_idx`, adding `end_chunk_idx` for a consecutive range\n    (e.g. an entire short thread).\n  - `requests`, for hits across several files in one round-trip: a list of\n    objects, each with `file`, `chunk_idx` and optionally `end_chunk_idx`.\n`end_chunk_idx` is inclusive, and either way a call takes at most 20 chunks,\ncounted across all `requests`.\n\n`replies=True` (with `file` + `chunk_idx`) returns instead every transitive\nreply to that message, oldest first, with full bodies — for whether a claim\nwas challenged, refuted or extended in the same thread. Thread files only;\nissue comments are linear, so read them with `end_chunk_idx`. At most\n`max_messages` replies (default 20); bodies over 4 KB are truncated.\n`read_topic(include_replies=True)` is the form that starts from a query\nrather than a message.\n\nNote: per-corpus digests (`digests/*.md`) are not chunked — use\n`read_digest` for those.\n",
+      "description": "Read full text of a message/issue chunk by `file` and `chunk_idx` (or range `end_chunk_idx`, `include_replies=True`, or `requests` batch).",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -3254,7 +3330,7 @@
     "get_draft": {
       "name": "get_draft",
       "title": "Read draft",
-      "description": "Verbatim text of a cached Internet-Draft by name (its newest cached\nrevision). The owning WG's corpus is preferred even if another gathered\ncorpus caches a newer revision; other corpora are consulted only when\nthe owner has none.\n\nUse this to quote a draft's ACTUAL wording — to ground a review, a\ncitation, or a contribution in primary text rather than a search\nsnippet. The owning WG must be gathered.\n\n**`section=\"authors\"`** gives the authors and editors, each with role,\norganisation and the email the draft itself lists, to reach a draft's\nowners. A chair may have a better working address from mail.\n\nFor the text there are three modes, and the first is the one to reach\nfor:\n\n- **No arguments but `name`** — the draft's outline: every section\n  with its title, start line, and length. A draft is typically 2,000\n  to 4,000 lines, far past what one result can carry, so start here\n  and read what you need.\n- **`section=\"4.2\"`** — that section, in full. Pass it as a string:\n  `\"4.2\"`, `\"§4.2\"`, `\"Section 4.2\"` and `\"Appendix B\"` all work, and\n  a parent label takes everything beneath it (`section=\"4\"` gives §4,\n  §4.1, §4.2…). A JSON number is tolerated, but it drops trailing\n  zeros (`4.10` arrives as `4.1`), so the reply carries a note when a\n  non-integer number is received.\n- **`start_line=1`** — the document from the top, in pages, for when\n  you genuinely want to read it end to end.\n\n**A partial result says so, at both ends, in a banner that is not part\nof the document** (`PARTIAL READ — lines 1–412 of 3920`). Reads are\nbounded by characters as well as lines so the result stays inside a\nclient's limit and that banner is the only truncation in play — but\ncheck for it before treating what you got as the whole section.\n",
+      "description": "Read an Internet-Draft outline (omit `section`), a specific `section` (string like `'4.2'` or `'authors'`), or line range (`start_line`). Reads local cache first, falling back to live IETF archive when enabled.",
       "inputSchema": {
         "properties": {
           "name": {
@@ -3327,7 +3403,7 @@
     "get_group_info": {
       "name": "get_group_info",
       "title": "Group info",
-      "description": "Everything the IETF/IRTF record holds about **one chartered group**,\nactive or concluded: type, state, area, current charter text,\nmilestones with their status and due dates, and a recent timeline.\n\nReach for this for \"what is X chartered to do\", \"what are X's\nmilestones\", \"is X still active\", or to read a concluded group's\ncharter. It is the group-side twin of `get_rfc_info`. It reads a\nlocal mirror of the Datatracker, not a gathered corpus: for the\ngroup's mail, drafts and meetings, gather it (`start_gather`) or use\nthe corpus tools if it is already `✓ gathered`.\n\nThe charter is the **current** one only. A concluded group's charter\nis the last it had. Milestone dates are the group's own targets and\nare often stale; `overdue` means open and past due.\n\n`include_charter=False` omits the charter body for a compact summary.\n\n**`timeline=\"all\"`** (or a year, `timeline=2024`) returns instead the\ngroup's dated history, newest first: state changes (chartered, concluded),\ncharter revisions and IESG approvals, milestones added, moved, completed or\ndropped, chair changes as far back as the Datatracker's event log goes (a\ngroup's founding chairs have no event), and the RFCs it published. It does\n**not** cover document adoption or meetings; for a group you have gathered,\n`read_digest(kind=\"timeline\")` is fuller.\n",
+      "description": "Chartered IETF/IRTF group metadata, charter, milestones, mailing list subscribe/archive links, and optional `timeline` (`'all'` or year). Also resolves standalone public IETF mailing lists when live lookups are on.",
       "inputSchema": {
         "properties": {
           "acronym": {
@@ -3388,7 +3464,7 @@
     "get_issue": {
       "name": "get_issue",
       "title": "Read issue or pull request",
-      "description": "Verbatim text of one GitHub issue OR pull request — opening\ndescription and comment / review thread — from a corpus, by number,\nas a bounded line window.\n\nGitHub numbers issues and PRs in one sequence, so pass the number you\nhave and this resolves whichever it is; a PR additionally carries its\nmerge disposition (merged by whom, into which commit), the issues it\ncloses, and its review verdicts.\n\nUse this to quote the ACTUAL text for a citation rather than a\nsearch snippet. Pass `repo` (owner/repo) to disambiguate when the\ncorpus tracks several repos and the number is ambiguous. Page a long\nrecord with `start_line` (the truncation footer says where to resume).\n\nThe first page ends with **Cited in**: the threads, issues and PRs that\ncite this item, by URL or by a `#N` that can only mean it\n(`find_citations(corpus, \"owner/repo#N\")` gives each one's context).\n",
+      "description": "Read a gathered GitHub issue or pull request by number (optional `repo` if multiple repos share the number) with `start_line`/`max_lines`.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -3456,7 +3532,7 @@
     "get_rfc_info": {
       "name": "get_rfc_info",
       "title": "RFC metadata",
-      "description": "Catalogue metadata and the reference graph for one RFC — **not\nthe document text**, which `get_rfc_section` reads.\n\nFull metadata for one RFC from the published series: title,\nstatus, stream, level, working group, keywords, what it\nobsoletes / is obsoleted by, updates / is updated by, its\nnormative + informative references, how many RFCs cite it, and\nlinks to the text.\n\n`rfc` is an RFC number or name (\"9110\" or \"RFC9110\").\n\nThe last line (`Body:`) says where the text can be read: the RFC text\ncorpus (`get_rfc_section`), a corpus gathered with `--rfcs`\n(`read_file_section`), or nowhere this server can reach. In that last\ncase don't characterise what the RFC says; it is published, but you\nhaven't read it.\n\nReads a local mirror of the RFC series (on a cloud deployment, the\ncopy the gather host published). If the number is missing and that\nmirror is stale, a local server with live lookups on refreshes it\nbefore answering, so a just-published RFC still resolves; otherwise\nthe reply says how old the mirror is.\n",
+      "description": "RFC catalogue metadata (status, obsoletes/updates, normative/informative reference graph, citing count) — never document text (use `get_rfc_section`).",
       "inputSchema": {
         "properties": {
           "rfc": {
@@ -3504,7 +3580,7 @@
     "get_rfc_section": {
       "name": "get_rfc_section",
       "title": "Read RFC section",
-      "description": "Read one section of an RFC from the local text corpus, offline.\n\n`rfc` is an RFC number (\"9111\"). Pass `section` as a **string**: the\nlabel as cited, `\"7.2\"`. The `Section ` or `§` prefix is optional, so\n`\"7.2\"`, `\"§7.2\"`, `\"Section 7.2\"` and `\"Appendix A\"` all work. A\nparent label returns it and everything beneath it, so `section=\"7\"`\ngives §7, §7.1, §7.2…\n\nA JSON number (`7`, `7.2`) is tolerated, but a number drops trailing\nzeros, so `7.10` arrives as `7.1` and reads the wrong section; the\nreply carries a note when a non-integer number is received.\n\nWith no `section`, returns that RFC's indexed outline: every section\nwith its title and size. That is the way to find the citation you\nwant, and it is also what a miss returns — so a wrong or unindexed\nlabel shows you what *is* available instead of a bare negative.\n\n**Not every section is indexed.** Front and back matter — status of\nthis memo, copyright, authors' addresses, the reference list — is\nexcluded, so a gap in the numbering means \"exists but not\nsearchable\", not \"does not exist\".\n\nThis is the document text, so it *is* quotable — unlike `get_rfc_info`,\nwhich returns catalogue metadata only.\n",
+      "description": "Read verbatim RFC outline (omit `section`) or section (`'7.2'`, `'A.1'`) from the RFC text corpus, with live rfc-editor.org fallback when enabled.",
       "inputSchema": {
         "properties": {
           "rfc": {
@@ -3570,7 +3646,7 @@
     "grep_corpus": {
       "name": "grep_corpus",
       "title": "Grep corpus",
-      "description": "Exact-string or regex search over a corpus's files. Returns matching\nlines as file and line number (with the chunk, where indexed) and how many\nfiles were scanned. Offline; no embedding index needed.\n\n**Use it when the exact token is the question, and for any negative claim**\n(\"has X ever been said or cited here?\"): a `search_corpus` miss is weak\nevidence, while a zero here is a finding. For meaning rather than spelling,\nuse `search_corpus`.\n\nRevisions of published or replaced drafts aren't embedded, so search them\nhere. Only revisions on disk are scanned: a group gather fetches just the\ncurrent one (`draft=` fetches all), so a zero says nothing about the rest.\n\n**A match is within one line** (lines end only at `\\n`, so numbers match\n`read_file_section`; a form feed doesn't end one). A phrase broken by mail\nwrapping is missed: search the most distinctive token (`8890`, not\n`RFC 8890`), then widen.\n\n**`corpus=\"rfcs\"`** searches the text of the whole RFC series, which\n`search_rfc_text` (semantic) can't do exactly. Hits are RFC and section\n(read with `get_rfc_section`), a literal matches across line breaks, and\nfront and back matter (status, copyright, references, authors' addresses)\nisn't searched. `file_pattern` globs names like `rfc9111.txt`.\n\nA zero over `issues/` or `pulls/` says where the GitHub record stops (the\nhighest number held, and when it was fetched or archived): check that before\nconcluding \"never raised\".\n\nOptions:\n  - `file_pattern`: glob over the relative path (`threads/*`, `*mlkem*`), as\n    in `list_files`. It also narrows what a zero can claim.\n  - `regex=True`: a Python regex. A scan that exceeds its time budget (20s\n    on a gathered corpus) is reported INCOMPLETE, which supports no negative\n    claim.\n  - `case_sensitive`: default False.\n  - `limit`: rows shown (default 50, max 200); totals stay complete.\n  - `max_per_file`: at most this many lines per file, applied before\n    `limit`; at least 1. The footer says what was left out. Ignored for\n    `rfcs` (3 sections per RFC at most) and with `files_only`.\n  - `context`: lines either side of a hit (max 5).\n  - `files_only=True`: one row per file with its match count.\n\n`github/` (issue JSON, duplicating `issues/`) is skipped unless\n`file_pattern` starts with it.\n",
+      "description": "Literal or regex search over corpus files (or `corpus='rfcs'` across line breaks) with exact scanned denominator for evidence of absence. Supports glob `file_pattern`, `regex`, `case_sensitive`, `context`, `files_only`, `max_per_file`.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -3662,7 +3738,7 @@
     "list_corpora": {
       "name": "list_corpora",
       "title": "List corpora",
-      "description": "List the IETF/IRTF efforts gathered locally by ietf-llm —\nworking groups, research groups, mailing lists, and draft sets —\neach tagged with its **kind** and **status**. **Call this first**\n(a cheap orientation step) before answering any question about\nIETF/IRTF work, and whenever you don't know which `corpus` the\nuser means — it is how you discover that the purpose-built corpus\ntools apply instead of falling back to web search.\n\nA corpus is whatever someone gathered. Most are IETF Working\nGroups / IRTF Research Groups by shortname (`httpbis`, `cfrg`,\n…), but a corpus can also be a standalone mailing list (`list`,\ne.g. `last-call`), an explicit draft/repo set (`custom`), or a\nsynthetic `x-` corpus. **Every tool here takes any kind** — the\n`corpus` argument is the corpus name, not specifically a WG.\n`status` flags group state (`active` / `concluded` / `bof`), so\nyou can tell a wound-down WG or finished BoF at a glance. A corpus\ntagged `unknown` has not been loaded by this server yet (a cloud\ndeployment can classify a corpus only after something has read it);\nit is not a claim that the corpus is ad hoc. Each row\nalso carries the corpus's **subject** — the group's name, the\nmailing list it follows, or the author it tracks — and a trailing\n`(…)` **source inventory** (which of mailing `list`, GitHub\n`issues`, `drafts`, `RFCs`, `minutes` are present) — so you can see\nwhat a corpus covers, and whether GitHub issues were gathered at\nall, without opening it. Call `overview` for the gather window and\nthe exact repos.\n",
+      "description": "List gathered corpora (WGs, lists, custom/x- bundles) with kind, state, subject, source inventory, and seed-store fast-start candidates.",
       "inputSchema": {
         "properties": {},
         "title": "list_corporaArguments",
@@ -3692,7 +3768,7 @@
     "list_drafts": {
       "name": "list_drafts",
       "title": "List drafts",
-      "description": "List a corpus's drafts with their lifecycle state, offline from the\ncache: which are active, expired, became RFCs, were replaced, or\nwithdrawn, with expiry dates. Optionally filter to one `state` slug.\n\nThis is the corpus-wide, offline, COARSE view. It does NOT include\nWG-process state (WG Last Call, IESG evaluation) for a single draft —\nfor that use `draft_status` (live, one draft by name). Adoption is\nderivable from the draft name (`draft-ietf-<wg>-` is adopted). Always\navailable; `draft_status` is authoritative where the live path is on.\n",
+      "description": "Offline coarse lifecycle state (active/expired/RFC/replaced/withdrawn) for a corpus's drafts. Use `draft_status` for live WG/IESG state.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -3735,7 +3811,7 @@
     "list_files": {
       "name": "list_files",
       "title": "List corpus files",
-      "description": "Inventory a corpus's ietf-llm cache: files with\nsizes and chunk counts.\n\n`pattern` is an optional glob over the relative path, e.g.\n`\"threads/*mlkem*\"`, `\"meetings/ietf125/*\"`, `\"issues/*/155.md\"`.\nUse it instead of dumping the whole inventory when you already know\nroughly what you're after — a\nlong-running corpus can have 1000+ files. With no `pattern`, a\ncorpus whose full listing passes 40,000 characters is summarised by\ntop-level directory (file count, total bytes) under a `PARTIAL\nRESULT` banner that names `pattern=` globs, each of which fits. A\nlong listing under a `pattern` is cut at the same budget and names\nglobs that fit.\n\n`(digest)` rows are the per-corpus summary digests — read them via\n`read_digest`, not `get_chunk_text`.\n",
+      "description": "List files in a corpus cache (optional glob `file_pattern`, e.g. `threads/*` or `meetings/ietf125/*`; `%` SQL LIKE is refused).",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -3785,7 +3861,7 @@
     "list_milestones": {
       "name": "list_milestones",
       "title": "List milestones",
-      "description": "Charter **milestones across groups**, soonest due first — \"what is\ndue this quarter\", \"which milestones are overdue\", \"what is `httpbis`\ncommitted to\".\n\nFilters:\n  - `group`: one group's acronym (also shows milestones of a concluded\n    group).\n  - `area`: an area acronym or name.\n  - `status`: `open` (default; includes needs-review), `overdue`,\n    `done`, or `all`.\n  - `due_before` / `due_after`: ISO dates (YYYY-MM-DD).\n  - `include_closed_groups`: milestones of concluded groups are\n    omitted by default.\n\nThese are the dates the group recorded in the Datatracker. They are\ntargets, frequently missed and slow to be updated, so `overdue` is\nnot evidence a group is stalled. Dropped milestones are never shown.\n",
+      "description": "Charter milestones across groups, soonest due first. Filter by `group`, `area`, `status` (`open`/`overdue`/`done`/`all`), `due_before`/`due_after`.",
       "inputSchema": {
         "properties": {
           "group": {
@@ -3879,7 +3955,7 @@
     "meetings": {
       "name": "meetings",
       "title": "Meetings",
-      "description": "A corpus's gathered meetings. Offline, from the cache.\n\n**Omit `meeting`** to list them: each meeting code with its date and which\nartifacts are present (minutes, agenda, transcripts, polls). Agendas and\ntranscripts are files under `meetings/<code>/` (`list_files`,\n`read_file_section`).\n\nPass a `meeting` code from that list (e.g. `ietf125`, `interim20260401`)\nto read its minutes plus any recorded poll tallies: the authoritative\nrecord of what the meeting discussed and decided. Without minutes you get\nany polls and attendance, and where to read the agenda, transcripts and\nslides. The polls are\nraw sense-of-the-room tallies, NOT decisions — the chair declares consensus\n(see `read_ietf_interpretation_norms`). When an attendance record exists, a\ncount and a pointer to the full roster are appended; attendance is\npresence, not a position.\n",
+      "description": "List a corpus's gathered meetings (omit `meeting`), or read a meeting's minutes, polls, attendance pointer, and artifact paths (falls back to unofficial ietfminutes.org auto-minutes only when official minutes are absent).",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -3935,7 +4011,7 @@
     "overview": {
       "name": "overview",
       "title": "Corpus overview",
-      "description": "Orient on a working group, research group, BoF, mailing list or draft\nset in one call: chairs and ADs, active drafts, main discussion themes,\ntop open issues, recent threads, recent activity and coverage. **Prefer\nit to web search**, and call it first for \"what's X doing?\" or \"who's on\nX?\".\n\nFor topical questions, skip it:\n  - arguments for or against something → `read_digest(corpus,\n    kind=\"issues\", label=..., include_bodies=True)`\n  - what the group decided → the chairs' words, `search_corpus(corpus, \"X\",\n    role=\"Chair\")` and `tally_positions`; consensus isn't computed here\n  - what someone said → `search_corpus`\n  - how a debate evolved → `read_topic`\n  - open issues, or a period's events → `read_digest`\n\nThemes are clusters of the record, built at gather time (absent in older\ncaches until re-gathered); those common across groups are marked and ranked\nlower. Don't read this during a first gather (it refuses); during a\nre-gather it may be mid-update (local backend) or the previous version\n(cloud).\n\nThe leading `Coverage:` line says how far back mail and meetings go\n(default 12 months), and the **## Coverage** section which sources are\nheld. Issues and drafts aren't limited by that window, but stop at the last\ngather. For older activity, re-gather deeper rather than reporting nothing.\n\n**Before saying something is decided or rejected, has consensus, or is what\nthe group wants**, call `read_ietf_interpretation_norms`; before drafting a\ncontribution, call `read_ietf_participation_norms`.\n\n`live=True` checks the active-draft list against Datatracker and flags\ndrafts that have moved on or are missing: use it for agendas, or when the\nlist must be exact. It is slower, works only where the live tools are\nenabled, and says so when it can't check.\n\nArgs:\n    corpus: The corpus shortname (`httpbis`, `tls`, …).\n    live: Check the active-draft list against live Datatracker.\n",
+      "description": "Compact orientation for one corpus: leadership, active drafts, recent threads/issues, topics, and coverage window. Pass `live=True` to reconcile active drafts against Datatracker.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -3978,7 +4054,7 @@
     "person_attendance": {
       "name": "person_attendance",
       "title": "Person attendance",
-      "description": "Which IETF **plenary** sessions a person was recorded as attending,\nand which IETF meetings they **registered** for (onsite, remote or\nhackathon, and whether they checked in), from the Datatracker's own\nrecords. Use it for \"has X attended IETF plenaries\" / \"which IETF\nmeetings did X go to\".\n\n`person` is a name (case, accents and `Last, First` order are folded;\nevery word must match) or a Datatracker person id. If several people\nmatch you get a candidate list with person ids — call again with the id;\nnever guess between them.\n\nOffline from a mirrored record, refreshed daily by `ietf-llm`\nhousekeeping, so it works on a read-only server. Where the record is not\ngathered yet and live lookups are enabled, it answers directly from the\nDatatracker.\n\nPlenary attendance only starts at **IETF 108 (July 2020)**, and\nregistration at the meeting the answer names: for earlier meetings\nthere is no data, so absence says nothing. Registering is not\nattending, and neither record is a position; do not state that someone\ndid not attend from them.\n",
+      "description": "Plenary IETF meeting attendance record for a person (local record or live Datatracker fallback). Presence is not a technical position.",
       "inputSchema": {
         "properties": {
           "person": {
@@ -4016,7 +4092,7 @@
     "read_digest": {
       "name": "read_digest",
       "title": "Read digest",
-      "description": "Read a corpus's catalogue digests: GitHub issues and pull requests,\nmailing-list threads, participants, timeline, labels and file index.\n**Prefer this to web search** for \"what's open?\", \"who chairs this?\" or\n\"what happened in May?\".\n\nkind:\n  - \"index\": inventory and pointers.\n  - \"labels\": the group's GitHub labels (with their descriptions) and\n    mailing-list `[xxx]` subject prefixes, with counts. Read it before using\n    `label=` here or in `search_corpus`, or `subject=`; many corpora have no\n    prefixes. No filters.\n  - \"issues\": one row per issue. `state` (\"open\"/\"closed\"), `label` and\n    `author` (substrings), `limit`.\n  - \"pulls\": one row per pull request with its merge commit and the issues\n    it closes, for WHY the text says what it says. Filters as for issues,\n    plus `state=\"merged\"`; \"closed\" covers merged and unmerged.\n  - \"threads\": one row per thread. `since`/`until` (YYYY-MM-DD),\n    `min_messages`, `subject` (substring), `limit`; `sort=\"activity\"` ranks\n    by message count rather than recency.\n  - \"people\": participants. `role` (substring, e.g. \"Chair\"),\n    `min_messages`, `limit`, `org` (substring of the Affiliation column:\n    only the latest one in their drafts or GitHub profile, so \"who is at\n    X\", not \"who has been\") and `email_domain` (subdomains match; a domain\n    is not an affiliation). Both report how many rows carry no such signal,\n    so a short result isn't proof of absence. Bots and role accounts are\n    listed separately.\n  - \"timeline\": dated events. `since`/`until`, `limit`,\n    `exclude_mechanical=True` (drops I-D Actions and individual ballot\n    positions) and `event_kind`: \"draft-published\", \"issue-opened\",\n    \"issue-closed\", \"meeting\", \"poll\", \"wglc\", \"adoption-call\",\n    \"charter-approved\", \"chair-appointed\", \"chair-departed\", \"group-state\",\n    \"doc-adopted\", \"doc-iesg\", \"doc-rfc\", \"doc-lc\" (IETF Last Call),\n    \"doc-wglc\" (WG/RG Last Call), \"ballot\". A standing \"ballot\" DISCUSS\n    blocks publication: don't report the document as approved.\n\n`include_bodies=True` (issues and pulls) adds each record's frontmatter and\nopening description, so \"arguments for and against X\" takes one call.\nComment and review threads are not included (`get_chunk_text`,\n`read_file_section`). Narrow with `label=` or `state=`.\n\nFilters combine (AND) and `limit` applies after them; a filter the kind\ndoesn't support is rejected. A reply over 40,000 characters is cut and\nmarked `PARTIAL RESULT`: narrow it, or pass `full=True`. \"labels\" is never\ncut.\n",
+      "description": "Query a corpus catalogue digest: `kind` in `index`, `labels`, `issues`, `pulls`, `threads`, `people`, `timeline`. Filter by `state`, `label`, `author`, `role`, `since`/`until`, `subject`, `org`, `email_domain`, `event_kind`, `min_messages`, `include_bodies`, `limit`.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -4230,7 +4306,7 @@
     "read_file_section": {
       "name": "read_file_section",
       "title": "Read file section",
-      "description": "Read a bounded section of any file in a corpus's\nietf-llm cache (per-thread files, per-issue files, drafts,\nslides, transcripts, minutes; RFC bodies only when gathered with\n`--rfcs`; RFC text is otherwise `get_rfc_section`). Default 400 lines\nper call; the caller can raise `max_lines` up to a hard cap of 5000.\nA result is also cut at about 40,000 characters, whichever bound\ncomes first, so a thread with a pasted log can't blow the context\nwindow. A cut read carries a `PARTIAL READ` banner before and after\nthe file text, naming the `start_line` to continue from; the banner\nis not part of the file. In a thread, issue or PR file the banner\nalso names the message the cut fell in and the messages not yet\nread. Prefer `search_corpus` / `get_chunk_text` for very large\nfiles.\n\n`author=\"<substring>\"` (thread, issue and PR files) returns only\nthe messages whose sender's name contains it, case-insensitively,\nin full -- \"everything Alice said in this thread\" -- and names the\nsenders it matched. It matches the name only, not the role tag after\nit, and not an email address: the files carry display names (a\nsender without one appears as the address's local part). Like\n`search_corpus(author=)` it matches the **sender**: their messages\nkeep the text they quote, and someone else quoting them is not\nmatched. `start_line` is still a line of the file; `max_lines` caps\nthe lines returned.\n",
+      "description": "Read verbatim lines (`start_line`, `max_lines`) from a gathered file (mail thread, issue, minutes, agenda, transcript, draft). Bounded by 24k chars; check `PARTIAL READ` banners.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -4295,7 +4371,7 @@
     "read_ietf_interpretation_norms": {
       "name": "read_ietf_interpretation_norms",
       "title": "IETF interpretation norms",
-      "description": "Return the interpretive norms for reading an IETF corpus:\nhow consensus works (chair-declared, not vote-counted), how\nto attribute positions (individuals, not employers), and\nwhy mailing-list confirmation — not meeting agreement —\nis the binding decision.\n\n**Call this before writing any sentence that asserts a collective\noutcome** — that something is settled, decided, resolved, agreed,\nor rejected, that there is consensus, or what \"the WG thinks/wants\".\nThe trigger is grammatical, not a self-assessment: reporting what a\nnamed individual said is free; any claim about where the *group*\nlanded is gated, however confident you are. Not needed for catalogue\nlookups (`read_digest`), text fetches (`read_file_section`), or\nstructural questions (`overview`). The content is stable across\ncorpora — one call per session is enough. For the write side\n(drafting a contribution), see `read_ietf_participation_norms`.\n",
+      "description": "MANDATORY before asserting consensus or a collective WG outcome (settled, agreed, rejected, 'the WG wants'). One call per session.",
       "inputSchema": {
         "properties": {},
         "title": "read_ietf_interpretation_normsArguments",
@@ -4325,7 +4401,7 @@
     "read_ietf_participation_norms": {
       "name": "read_ietf_participation_norms",
       "title": "IETF participation norms",
-      "description": "**Mandatory before drafting any contribution** — before you\nwrite a single line of a mailing-list message, a reply in a thread, a GitHub\nissue or comment, a review, or a consensus/position statement:\nany text that will go into the record under a person's name. Read\nthis FIRST, not as an afterthought; reading the *interpretation*\nnorms does not substitute. The moment a task turns from reading the\ncorpus to producing a contribution — \"write/draft an email to the\nworking group\", \"reply to this thread\", \"respond on the list\",\n\"file/comment on an issue\", \"compose a mailing-list message\" — call this.\n\nCovers: the human is accountable and sends (you only draft),\ndisclosing AI involvement and how closely supervised, the register\nto match (terse, technical, no AI tells), staying on-charter,\nengaging existing work rather than dropping new ideas cold, not\nre-litigating settled questions or manufacturing consensus signal,\nand where AI help is uncontroversial (summarise/translate, explain\nABNF/YANG). Authoring Internet-Drafts is out of scope. Stable\nacross corpora — one call per session is enough. For\nreading/characterising a corpus, see\n`read_ietf_interpretation_norms`.\n",
+      "description": "MANDATORY before drafting ANY contribution under a participant's name (list mail, reply, GitHub issue/comment, review). One call per session.",
       "inputSchema": {
         "properties": {},
         "title": "read_ietf_participation_normsArguments",
@@ -4355,7 +4431,7 @@
     "read_topic": {
       "name": "read_topic",
       "title": "Read topic",
-      "description": "Read a debate on a topic as a narrative: the mailing-list messages and\nGitHub issue comments that match `query`, oldest first, with author, date,\nrole, URL and body. **Prefer this to web search** for how a discussion\nevolved. For which threads discuss something, use\n`search_corpus(group_by=\"file\")`.\n\n**It reports what individuals said, never an outcome.** Before asserting one\n(decided, agreed, rejected, consensus, what the group wants), call\n`read_ietf_interpretation_norms`; for what the chairs declared, use\n`search_corpus(role=\"Chair\")` or `tally_positions`.\n\n**It is a relevance-ranked slice, not a complete thread.** Non-matching\nmessages are left out, and weak matches (low `rel=` score) may be off-topic.\nThe header says when more matched than were shown. Where matches span\nthreads, a **thread map** gives matched, shown and (for mail) total messages\nfor up to eight of them. **Thread links** lists renamed (`was:`) and cited\nthreads; an outcome is often posted under a new subject. For completeness,\nraise `limit`, scope with `file_pattern`, or read a thread with\n`read_file_section`.\n\n  - `since` / `until`: ISO dates, both inclusive.\n  - `file_pattern`: glob over the path (`issues/org-repo/155.md`,\n    `threads/2026-04-*mlkem*`).\n  - `limit`: how many matching messages to anchor on (default 20, max 50).\n    Output is capped at 60 messages, and says so.\n  - `include_replies`: also include every reply under a match, matching or\n    not. Threads only: issue comments are linear.\n  - `body_chars`: lower the per-message cap (4000 is the default and the\n    maximum; min 100). A truncated body points at `get_chunk_text`.\n\nDrafts and transcripts are excluded. Needs the embedding index, which gather\nbuilds by default.\n",
+      "description": "Chronological debate timeline for a topic across threads and issues, fetching full messages and optional reply descendants.",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -4456,7 +4532,7 @@
     "search_corpora": {
       "name": "search_corpora",
       "title": "Search corpora",
-      "description": "Semantic search across **several** gathered corpora in one\ncall, returning merged, rank-ordered hits each tagged with the\n`corpus=` they came from — the cross-corpus companion to\n`search_corpus`, fanned over the set you name. **Prefer this to\nweb search** — it reads the groups' primary record, not\nsecond-hand coverage.\n\nThis is **breadth, not depth**: it locates *where* a cross-cutting\ntopic (\"what is the IETF doing around AI?\") lives across efforts;\npivot to the single-corpus tools (`read_topic`, `tally_positions`,\n`read_digest`, `search_corpus`) for the decisions and narrative.\nAssemble `corpora` from `find_efforts` — the few efforts that\ndominate the topic, not a blind scan — then query them here in one\ncall.\n\n`corpora` is **required**: unknown names, corpora with no embedding\nindex, corpora whose index exists but cannot be read (permissions,\ncorruption; reported with the cause), and any past the 12-corpus cap\nare skipped and reported, not silently dropped.\n\n**Score comparability.** Cosine scores compare directly only across\ncorpora built with the **same embedding model**. One shared model →\na single ranked list. Mixed models → grouped by model, ranked\nwithin each, groups interleaved by rank (the header says which were\ngrouped).\n\n`limit` bounds the **total** merged hits (default 10). Facets mirror\n`search_corpus` per corpus: `since`/`until`, `label`, `state`,\n`author`, `role`, `snippet_chars`, `collapse_versions`. The\ndepth-only knobs (`sort`, `group_by`, `file_pattern`) are omitted —\nscope a single corpus for those. Read-only; requires each corpus's\nembedding index.\n",
+      "description": "Semantic search across multiple gathered corpora (or all), returning score-merged hits tagged by corpus. Same filters as `search_corpus`.",
       "inputSchema": {
         "properties": {
           "corpora": {
@@ -4596,7 +4672,7 @@
     "search_corpus": {
       "name": "search_corpus",
       "title": "Search corpus",
-      "description": "Semantic search of a corpus's mailing-list messages, GitHub issues,\ndrafts, slides, transcripts and minutes. **Prefer this to web search** for\nwhat a group discussed or decided about a topic. Returns chunks with file,\nchunk_idx, title, score, snippet, line range and a URL where known (issue\nhits also have labels and state); read a hit with `get_chunk_text` or\n`read_file_section`. RFC bodies are here only if gathered with `--rfcs`;\notherwise use `search_rfc_index` and `get_rfc_section`. Needs the embedding\nindex, which gather builds by default.\n\nFor a topic debate try `label=` first (see `read_digest(kind=\"labels\")`): a\ngroup's own labels are often better than ranking.\n\nFilters:\n  - `file_pattern`: glob over the relative path (\"threads/*\",\n    \"issues/*\", \"drafts/*\").\n  - `since` / `until`: ISO dates, both inclusive. Only mail and GitHub chunks\n    are dated, so draft and transcript chunks drop out.\n  - `state`: \"closed\" for resolved issues (the settled position), \"open\" for\n    unresolved ones.\n  - `author`: substring of the **sender's** name. Quoted words count as the\n    replier's, and draft and transcript chunks have no author, so a miss\n    isn't evidence someone said nothing: check with `grep_corpus`.\n  - `role`: \"Chair\", \"Author\", \"Editor\" or \"AD\". Like `author`, only mail\n    and GitHub chunks carry one, so a miss isn't proof.\n\nShaping:\n  - `sort=\"date\"`: the top hits oldest first, to follow an argument; undated\n    chunks are dropped.\n  - `group_by=\"file\"`: one row per file with a hit count, to see WHERE a\n    topic lives.\n  - `snippet_chars`: longer snippets; lower `limit` to match.\n  - `collapse_versions` (default True) hides older revisions of a draft that\n    also matched. Set False, or pick one with `file_pattern`\n    (\"drafts/*-04.txt\").\n  - `diversify` (default True) spreads hits across threads and issues; False\n    gives the raw ranking. No effect with `sort=\"date\"` or\n    `group_by=\"file\"`.\n",
+      "description": "Semantic search over one corpus's mail, issues, drafts, and minutes (not pull requests). Filter by `file_pattern` (glob), `since`/`until`, `label`, `state`, `author`, `role`; `sort='date'` or `group_by='file'`. A miss is not evidence of absence (use `grep_corpus`).",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -4774,7 +4850,7 @@
     "search_rfc_index": {
       "name": "search_rfc_index",
       "title": "Search RFC index",
-      "description": "Search the **published RFC series** by words in titles and\nkeywords, returning a compact markdown list. A bare RFC number\n(e.g. \"9110\") short-circuits to that single RFC.\n\nThis is the whole-series index (every RFC, all streams), mirrored\nfrom rfc.fyi — distinct from `search_corpus`, which is semantic\nsearch *within one gathered Working Group*. Reach here for \"find\nan RFC about X\", \"which RFC is X\", \"what's the status of RFC N\";\nreach for `search_corpus` for a corpus's own discussion of a topic.\n\nOptional filters narrow the result set:\n  - `status`: `current` | `obsoleted`\n  - `stream`: `ietf` | `irtf` | `iab` | `independent` |\n    `editorial` | `legacy`\n  - `level`: `std` | `bcp` | `informational` | `experimental` |\n    `historic` | `unknown`\n  - `group`: an IETF working group acronym.\n  - `limit`: max results (default 50).\n\nFollow a hit with `get_rfc_info(rfc)` for full metadata and its\nreference graph. A miss here doesn't show an RFC is unpublished: ask\n`get_rfc_info`.\n",
+      "description": "Search published RFC catalogue metadata by title/keyword or bare RFC number. Filter by `status`, `stream`, `level`, `group`, `limit`.",
       "inputSchema": {
         "properties": {
           "query": {
@@ -4875,7 +4951,7 @@
     "search_rfc_text": {
       "name": "search_rfc_text",
       "title": "Search RFC text",
-      "description": "Search **what RFCs say**, semantically, over the full text of the\nwhole series — returning the RFCs that answer the query, each with\nthe sections that matched.\n\nDistinct from its two neighbours, and the difference matters:\n\n  - `search_rfc_index` searches **titles and keywords** only. Reach\n    for it to find *which* document something is (\"which RFC is\n    HTTP caching\", \"RFCs from the TLS WG\"), and to filter by status\n    / stream / level / group.\n  - `search_corpus` searches **one gathered Working Group's own\n    discussion** — mail, issues, drafts. Reach for it for what a\n    group said about a topic.\n  - This tool searches the **published text of every RFC**. Reach\n    for it when the question is what the specifications actually\n    say: \"when must a cache not store a response\", \"how does QUIC\n    do key update\".\n\n**This is semantic, not literal.** It ranks passages by embedding\nsimilarity and never matches a string, so it cannot answer \"which\nRFCs contain this exact sentence\" or support a claim that some\nwording appears nowhere in the series. For either of those use\n`grep_corpus(corpus=\"rfcs\", pattern=…)`, which scans the same text\nliterally, matches across the 72-column wrap, and reports the number\nof RFCs it scanned so a zero means something.\n\n`rfc` narrows to a single document, which turns this into\nsearch-within-this-RFC — useful when the document is large.\n\nA reply that says this search is **unavailable** (the query could not\nbe embedded with the index's model) ran no search: it is not \"no\nhits\", and `grep_corpus` and `get_rfc_section` still work.\n\nResult size is clamped: `limit` to 50 RFCs, `sections_per_rfc` to 10\nand `snippet_chars` to 2000; the reply says when one was clamped.\nThe reply as a whole stops at about 40,000 characters, and says how\nmany sections it left out.\n\nResults are **sections**, ranked by document. Each snippet is the\npassage that matched (from the matching chunk onward, up to\n`snippet_chars`), so most hits need no follow-up read; use\n`get_rfc_section` for the rest of a section or before quoting at\nlength.\n\nObsoleted RFCs are included and **marked**; the series is the whole\nhistorical record, so check the marker before citing anything as\ncurrent.\n",
+      "description": "Semantic search over the full text of published RFCs (optional `rfc` filter). Marks obsoleted RFCs; use `grep_corpus(corpus='rfcs')` for exact strings.",
       "inputSchema": {
         "properties": {
           "query": {
@@ -4946,7 +5022,7 @@
     "tally_positions": {
       "name": "tally_positions",
       "title": "Tally positions",
-      "description": "The procedural record of ONE mailing-list thread, GitHub issue or pull\nrequest.\n\nAt the top, **Chair statements**: chair messages with procedural language\n(consensus call, rough consensus, WGLC, adopting, closing this thread, …),\neach typed `call`, `outcome`, `reminder` (a deadline nudge or moderation) or\n`other`, calls and outcomes first. This is where a decision lives: IETF\nconsensus is **chair-declared**. If a later thread renames this one (`New\n(was: Old)`), the output says so and lists its chair statements too, since\noutcomes are often posted under a new subject (though a rename can be a\ntangent). If none here settles it, try `search_corpus(role=\"Chair\")`;\nfinding none isn't proof there was no decision.\n\nBelow that, a tally by message of explicit phrasings (`+1`, `-1`, `I\nsupport`, `I object`, `LGTM`, conditional support, `DISCUSS`). It is a\n**keyword heuristic, NOT a measure of consensus or support**: never\nreport it as \"N to M\". To count people use the **By author** rollup, not\nthe Summary; use either to find who said something explicit, then read\ntheir message. When coverage (the share of messages it could classify)\nis low, the counts mean little: the **By author** rollup is withheld and\npolls drop their counts. It matches wording, not meaning: an objection\ncan show as no position, or even as low-confidence support. Quoted and\nreported words are ignored; \"I don't support\" in a message's opening\nlines counts as oppose, even after \"I agree\".\n\nOn a pull request, review verdicts (APPROVED, CHANGES_REQUESTED) are not\ncounted: read the file's **Review verdicts:** header line.\n\nBefore characterising an outcome, call `read_ietf_interpretation_norms`.\n\nArgs:\n    corpus: The corpus shortname.\n    file: e.g. `threads/2026-04-12-wglc-mlkem.md`,\n        `issues/org-repo/155.md` or `pulls/org-repo/34.md`. Other files are\n        refused.\n    sections: Take less (the full output can be tens of KB): any of `chair`,\n        `polls`, `authors`, `positions`, `unclassified`. The header, coverage\n        warning and Summary always show.\n    max_authors: Stop each per-person list after N (\"… and M more\"). Chair\n        statements aren't cut, and counts still cover the whole thread.\n",
+      "description": "Survey participant messages on a topic or thread, surfacing chair statements and rough keyword tallies. Tallies are signal, not consensus (call `read_ietf_interpretation_norms`).",
       "inputSchema": {
         "properties": {
           "corpus": {
@@ -5016,7 +5092,7 @@
     "which_corpus": {
       "name": "which_corpus",
       "title": "Which corpus",
-      "description": "Route a question to the **already-gathered** corpus it belongs to,\nwhen the user gives a topic but names no working group. Embeds the\nquestion and ranks gathered corpora by similarity to their topic-map\ncentroids; returns the ranked names with scores, or **abstains** when\nnothing is close.\n\nThis is the \"which corpus did they mean\" step. It is distinct from\n`find_efforts`, and the two answer different questions:\n  - `which_corpus` ranks what is **already cached here**, by your\n    actual gathered content — use it to pick the corpus for a question\n    like \"where is 0-RTT replay discussed?\" without naming one.\n  - `find_efforts` ranks the **Datatracker catalog** (mostly\n    *un-gathered* efforts) to decide what to gather next.\nWhen unsure which to reach for: have a question about a topic that is\nprobably already gathered → `which_corpus`; exploring what the IETF is\ndoing about a subject you may not have gathered → `find_efforts`.\n\nIt is a **router, not a searcher**: it does not read content. Follow a\nconfident result with `search_corpus(corpus, query, ...)` (or\n`search_corpora` to compare a few) — the score is topic proximity, not\nproof the answer is there. When it abstains (top score below the\nconfidence floor), fall back to `find_efforts` rather than forcing a\nsearch against a low-confidence guess. Corpora gathered before the\ntopic map shipped have no centroids and are reported as such until\nre-gathered. `limit` caps results (default 8).\n",
+      "description": "Route a topic query to the most relevant gathered corpora using corpus centroids. Use `find_efforts` to discover ungathered groups.",
       "inputSchema": {
         "properties": {
           "query": {

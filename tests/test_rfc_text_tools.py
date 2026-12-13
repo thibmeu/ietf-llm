@@ -361,7 +361,7 @@ def test_reply_is_cut_at_the_character_budget_and_says_so(
     notice_lines = [ln for ln in out.splitlines() if "PARTIAL RESULT" in ln]
     assert len(notice_lines) == 2
     assert out.startswith(notice_lines[0]) and out.rstrip().endswith(notice_lines[1])
-    assert "40,000-character budget" in notice_lines[0]
+    assert "24,000-character budget" in notice_lines[0]
     assert "Narrow the query" in notice_lines[0] and "`limit`" in notice_lines[0]
 
 

@@ -45,6 +45,7 @@ from ..store.corpus import VersionVanished
 from .annotations import live_read, offline_read
 from .banners import with_freshness
 from .common import LooseParam, LooseStr, float_section_note, loose_str
+from .descriptions import wire_description
 from .guards import (
     corpus_files_dir,
     first_gather_running,
@@ -320,7 +321,7 @@ _ISSUE_MAX_LINES = 3000
 #: reading half a document believing they read all of it. Bounding by
 #: characters keeps a result under any plausible client limit, which is what
 #: makes our own truncation notice the only one and therefore the true one.
-MAX_WINDOW_CHARS = 40_000
+MAX_WINDOW_CHARS = 24_000
 
 
 def truncation_notice(start: int, end: int, total: int, extra: str = "") -> str:
@@ -1046,7 +1047,9 @@ def tool_draft_status(name: str) -> str:
 def register(server: "MCPServer") -> None:
     register_tool(server, "list_drafts", tool_list_drafts, offline_read("List drafts"))
 
-    @server.tool(**offline_read("Read draft"))
+    @server.tool(
+        description=wire_description("get_draft", ""), **offline_read("Read draft")
+    )
     async def get_draft(
         name: str,
         section: Optional[LooseStr] = None,

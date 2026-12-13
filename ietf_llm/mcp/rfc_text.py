@@ -46,6 +46,7 @@ from ..store.corpus import store_capabilities
 from ..store.singleton import RFC_META, RFC_TEXT, pins_singletons
 from .annotations import offline_read
 from .common import LooseParam, LooseStr, float_section_note, loose_str
+from .descriptions import wire_description
 from .offload import offload_tool
 from .wire import register_tool
 
@@ -75,7 +76,7 @@ _MAX_SNIPPET_CHARS = 2000
 #: Budget for the whole reply, the figure `get_draft` / `get_issue` /
 #: `read_file_section` use, so one search cannot return ten times a document
 #: read.
-_MAX_REPLY_CHARS = 40_000
+_MAX_REPLY_CHARS = 24_000
 
 #: `Section 7.2`, `§7.2`, `7.2.`, `sec 7.2`, `Appendix A` all mean the label
 #: the index stores, which is bare: `7.2`, `A`.
@@ -541,7 +542,10 @@ def register(server: "MCPServer") -> None:
         server, "search_rfc_text", tool_search_rfc_text, offline_read("Search RFC text")
     )
 
-    @server.tool(**offline_read("Read RFC section"))
+    @server.tool(
+        description=wire_description("get_rfc_section", ""),
+        **offline_read("Read RFC section"),
+    )
     async def get_rfc_section(rfc: LooseStr, section: Optional[LooseStr] = None) -> str:
         """Read one section of an RFC from the local text corpus, offline.
 
