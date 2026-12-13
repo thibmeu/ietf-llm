@@ -23,6 +23,7 @@ embedding code.
 from __future__ import annotations
 
 import json
+import re
 import os
 from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
@@ -386,6 +387,34 @@ def _lifecycle(acronym: str, closed: bool) -> str:
     return "; ".join(bits)
 
 
+def _subscribe_and_archive_urls(
+    group: Dict[str, Any],
+) -> Tuple[Optional[str], Optional[str]]:
+    """Clickable mailing list subscribe and archive URLs for a group."""
+    raw_sub = str(group.get("list_subscribe") or "").strip()
+    email = str(group.get("list_email") or "").strip()
+    sub_url: Optional[str] = None
+    if raw_sub.lower().startswith(("http://", "https://")):
+        sub_url = re.sub(
+            r"^http://(www\.ietf\.org|mailman\d*\.ietf\.org)/",
+            r"https://\1/",
+            raw_sub,
+            flags=re.IGNORECASE,
+        )
+    elif "@" in raw_sub and " " not in raw_sub:
+        sub_url = f"mailto:{raw_sub}?subject=subscribe"
+    ietf_match = re.fullmatch(r"([a-z0-9][a-z0-9._-]+)@ietf\.org", email, re.IGNORECASE)
+    if sub_url is None and ietf_match:
+        sub_url = f"https://www.ietf.org/mailman/listinfo/{ietf_match.group(1)}"
+    archive_raw = str(group.get("list_archive") or "").strip()
+    archive_url: Optional[str] = (
+        archive_raw if archive_raw.lower().startswith(("http://", "https://")) else None
+    )
+    if archive_url is None and ietf_match:
+        archive_url = f"https://mailarchive.ietf.org/arch/browse/{ietf_match.group(1)}/"
+    return sub_url, archive_url
+
+
 def render_group(acronym: str, include_charter: bool = True) -> str:
     """Everything the mirror holds about one group."""
     groups = load_groups()
@@ -417,6 +446,11 @@ def render_group(acronym: str, include_charter: bool = True) -> str:
         )
     if group.get("list_email"):
         lines.append(f"**Mailing list:** {group['list_email']}")
+    sub_url, archive_url = _subscribe_and_archive_urls(group)
+    if sub_url:
+        lines.append(f"**Subscribe:** {sub_url}")
+    if archive_url:
+        lines.append(f"**Archive:** {archive_url}")
     span = _lifecycle(acronym, is_closed(group))
     if span:
         lines.append(f"**Lifecycle:** {span}")

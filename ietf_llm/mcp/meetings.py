@@ -7,6 +7,7 @@ import os
 import re
 from typing import TYPE_CHECKING, List, Optional
 
+from ..config.service import gather_enabled
 from ..paths import (
     agenda_path,
     attendance_data_path,
@@ -19,7 +20,7 @@ from ..paths import (
     transcripts_dir,
     valid_corpus_name,
 )
-from .annotations import live_read, offline_read
+from .annotations import gated_read, live_read
 from .banners import with_freshness
 from .common import LooseParam, date_refusal
 from .guards import corpus_files_dir, requires_corpus
@@ -182,6 +183,44 @@ def _other_files(cache: str, code: str) -> str:
     return "\n\nRead what was gathered:\n\n" + "\n".join(lines) if lines else ""
 
 
+_IETF_MEETING_NUM_RE = re.compile(r"^(?:ietf)?(\d{1,4})$", re.IGNORECASE)
+_AUTO_MINUTES_WARNING = (
+    "> **Unofficial AI-generated minutes from ietfminutes.org** — not "
+    "registered IETF minutes. Official Datatracker minutes always take "
+    "precedence; verify against official minutes or transcripts when available."
+)
+
+
+def _auto_minutes_fallback(wg: str, meeting: str) -> Optional[str]:
+    """Best-effort fallback to ietfminutes.org when official minutes are absent."""
+    if not gather_enabled():
+        return None
+    match = _IETF_MEETING_NUM_RE.fullmatch(meeting.strip())
+    if not match or int(match.group(1)) < 112:
+        return None
+    num = match.group(1)
+    from .. import live_lookup  # noqa: PLC0415
+
+    text = live_lookup.fetch_ietfminutes(num, wg)
+    if not text:
+        return None
+    md_url, html_url = live_lookup.ietfminutes_urls(num, wg)
+    lines = text.splitlines(keepends=True)
+    if len(lines) > _MINUTES_MAX_LINES:
+        rendered = "".join(lines[:_MINUTES_MAX_LINES]) + (
+            f"\n\n_(truncated at {_MINUTES_MAX_LINES} lines — full text at {md_url})_\n"
+        )
+    else:
+        rendered = "".join(lines)
+    return (
+        f"# Auto-generated minutes — {wg} IETF {num}\n\n"
+        f"{_AUTO_MINUTES_WARNING}\n\n"
+        f"- **Markdown:** {md_url}\n"
+        f"- **HTML:** {html_url}\n\n"
+        f"{rendered}"
+    )
+
+
 @requires_corpus
 def tool_meetings(wg: str, meeting: Optional[LooseParam] = "") -> str:
     """A corpus's gathered meetings. Offline, from the cache.
@@ -215,6 +254,10 @@ def tool_meetings(wg: str, meeting: Optional[LooseParam] = "") -> str:
             path, _MINUTES_MAX_LINES, relpath=os.path.relpath(path, cache)
         )
         body = f"# Minutes — {wg} {meeting}\n\n{minutes_text}"
+    elif valid and (auto := _auto_minutes_fallback(wg, meeting)) is not None:
+        body = auto
+        if os.path.isdir(meeting_dir(cache, meeting)):
+            body += _other_files(cache, meeting)
     elif valid and os.path.isdir(meeting_dir(cache, meeting)):
         body = f"# Meeting — {wg} {meeting}\n\n_No minutes gathered for this meeting._"
         body += _other_files(cache, meeting)
@@ -447,7 +490,7 @@ def tool_meeting_agenda(
 
 
 def register(server: "MCPServer") -> None:
-    register_tool(server, "meetings", tool_meetings, offline_read("Meetings"))
+    register_tool(server, "meetings", tool_meetings, gated_read("Meetings"))
 
 
 def register_live(server: "MCPServer") -> None:

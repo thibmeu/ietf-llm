@@ -19,7 +19,7 @@ from typing import (
     Union,
 )
 
-from ..config.service import gather_suggestion
+from ..config.service import gather_enabled, gather_suggestion
 from ..log import LogLevel, log
 from ..formats.citations import normalize_draft_name
 from ..formats.documents_manifest import load_documents_manifest
@@ -42,7 +42,7 @@ from ..paths import (
 )
 from ..store.blobs import parallel_each
 from ..store.corpus import VersionVanished
-from .annotations import live_read, offline_read
+from .annotations import gated_read, live_read, offline_read
 from .banners import with_freshness
 from .common import LooseParam, LooseStr, float_section_note, loose_str
 from .descriptions import wire_description
@@ -211,27 +211,20 @@ def _render_newest(
     return render(os.path.join(drafts_dir(corpus_files_dir(wg)), hit[1]))
 
 
-def _render_authors(base: str, path: str) -> str:
+def _render_authors_text(base: str, fname: str, text: str) -> str:
     from ..formats.draft_authors import (  # noqa: PLC0415
         parse_authors,
     )
 
-    try:
-        with open(path, encoding="utf-8") as handle:
-            text = handle.read()
-    except OSError:
-        return f"Could not read the cached draft `{os.path.basename(path)}`."
-
     authors = parse_authors(text)
-    fname = os.path.basename(path)
     if not authors:
         return (
-            f"No parseable Authors' Addresses section in the cached `{fname}` — "
+            f"No parseable Authors' Addresses section in `{fname}` — "
             "read the end of the draft with `get_draft(name, start_line=...)`."
         )
     lines = [
         f"# Authors of {base}\n",
-        f"_From the Authors' Addresses section of the cached `{fname}`. "
+        f"_From the Authors' Addresses section of `{fname}`. "
         "These are the draft-stated addresses; a chair may have a better "
         "working address from mail._\n",
     ]
@@ -241,6 +234,15 @@ def _render_authors(base: str, path: str) -> str:
         email = author.email or "_no email listed_"
         lines.append(f"- **{author.name}** ({role}){org} — {email}")
     return "\n".join(lines)
+
+
+def _render_authors(base: str, path: str) -> str:
+    try:
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+    except OSError:
+        return f"Could not read the cached draft `{os.path.basename(path)}`."
+    return _render_authors_text(base, os.path.basename(path), text)
 
 
 #: Coarse draft lifecycle slugs (Datatracker draft-type states) → friendly
@@ -443,38 +445,21 @@ def fitting_globs(
     return out
 
 
-def _read_file_window(
-    path: str,
+def _render_lines_window(  # noqa: PLR0913
+    fname: str,
+    lines: List[str],
     start_line: int,
     max_lines: int,
     complete_at: Optional[int] = None,
     section_hint: str = "",
     footer: str = "",
 ) -> str:
-    """Return a bounded, header-stamped line window of `path`, banner-stamped
-    at both ends when it is partial. `footer` follows the lines, inside the
-    closing banner and the character budget.
-
-    Bounded by `max_lines` *and* `MAX_WINDOW_CHARS`, whichever binds first;
-    the banner reports the cut that actually happened, so it never promises
-    lines the caller did not get.
-
-    `complete_at` is the line at which the caller's request is satisfied — the
-    end of the file for a page read, the end of the section for a section
-    read. Without it a fully-delivered section would be stamped "partial"
-    merely because the *document* continues, which is the same
-    read-it-as-content confusion this banner exists to end.
-    """
-    try:
-        with open(path, encoding="utf-8") as handle:
-            lines = handle.readlines()
-    except OSError:
-        return f"Could not read `{os.path.basename(path)}`."
+    """Return a bounded, header-stamped line window of `lines`."""
     total = len(lines)
     start = max(1, start_line)
     if start > total:
         return (
-            f"# {os.path.basename(path)} ({total} lines)\n\n"
+            f"# {fname} ({total} lines)\n\n"
             f"_(start_line={start_line} is past the end — the file has "
             f"{total} lines.)_\n"
         )
@@ -487,21 +472,38 @@ def _read_file_window(
             if body:
                 end = start + offset - 1
                 break
-            # One line longer than the whole budget: a pasted base64 blob or
-            # log dump, which `get_issue` does see. Emitting it whole to avoid
-            # an empty result would put the character bound back where it
-            # started, so it is cut instead — and saying so matters, because a
-            # silently shortened line is a misquote.
             body.append(line[:budget].rstrip("\n") + " …[line truncated]\n")
             end = start + offset
             break
         body.append(line)
         budget -= len(line)
-    header = f"# {os.path.basename(path)} (lines {start}–{end} of {total})\n\n"
+    header = f"# {fname} (lines {start}–{end} of {total})\n\n"
     if end >= satisfied:
         return header + "".join(body) + footer
     notice = truncation_notice(start, end, total, section_hint)
     return f"{notice}\n\n{header}" + "".join(body) + footer + f"\n{notice}\n"
+
+
+def _read_file_window(
+    path: str,
+    start_line: int,
+    max_lines: int,
+    complete_at: Optional[int] = None,
+    section_hint: str = "",
+    footer: str = "",
+) -> str:
+    """Return a bounded, header-stamped line window of `path`, banner-stamped
+    at both ends when it is partial. `footer` follows the lines, inside the
+    closing banner and the character budget."""
+    fname = os.path.basename(path)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.readlines()
+    except OSError:
+        return f"Could not read `{fname}`."
+    return _render_lines_window(
+        fname, lines, start_line, max_lines, complete_at, section_hint, footer
+    )
 
 
 #: A section heading at column 0: `1.  Introduction`, `3.1.  Overview`,
@@ -618,6 +620,47 @@ def _render_draft_outline(
     )
 
 
+def _draft_by_section_lines(
+    fname: str,
+    lines: List[str],
+    section: Optional[str],
+    max_lines: int,
+    footer: str = "",
+) -> str:
+    headings = _draft_headings(lines)
+    if not headings:
+        return (
+            f"_No parseable section headings in `{fname}` — reading from the "
+            "top instead._\n\n"
+            + _render_lines_window(fname, lines, 1, max_lines, footer=footer)
+        )
+    if section is None:
+        return _render_draft_outline(fname, headings, len(lines)) + footer
+    label = normalise_section(section)
+    span = _section_span(headings, label, len(lines)) if label else None
+    if span is None:
+        missing = (
+            f"'{section}' is not a section label"
+            if label is None
+            else (f"`{fname}` has no section {label}")
+        )
+        return (
+            f"{missing}.\n\n"
+            + _render_draft_outline(fname, headings, len(lines))
+            + footer
+        )
+    start, end = span
+    return _render_lines_window(
+        fname,
+        lines,
+        start,
+        min(end - start + 1, max_lines),
+        complete_at=end,
+        section_hint=" to finish this section",
+        footer=footer,
+    )
+
+
 def _draft_by_section(path: str, section: Optional[str], max_lines: int) -> str:
     """The outline, or one section of it. Split out from `tool_get_draft` so
     the mode selection there stays a three-way choice rather than a chain."""
@@ -627,34 +670,7 @@ def _draft_by_section(path: str, section: Optional[str], max_lines: int) -> str:
             lines = handle.readlines()
     except OSError:
         return f"Could not read `{fname}`."
-    headings = _draft_headings(lines)
-    if not headings:
-        # Some very old drafts carry no column-0 headings at all. Falling back
-        # to the window keeps the tool useful rather than reporting an empty
-        # outline that reads as "this draft has no sections".
-        return (
-            f"_No parseable section headings in `{fname}` — reading from the "
-            "top instead._\n\n" + _read_file_window(path, 1, max_lines)
-        )
-    if section is None:
-        return _render_draft_outline(fname, headings, len(lines))
-    label = normalise_section(section)
-    span = _section_span(headings, label, len(lines)) if label else None
-    if span is None:
-        missing = (
-            f"'{section}' is not a section label"
-            if label is None
-            else (f"`{fname}` has no section {label}")
-        )
-        return f"{missing}.\n\n" + _render_draft_outline(fname, headings, len(lines))
-    start, end = span
-    return _read_file_window(
-        path,
-        start,
-        min(end - start + 1, max_lines),
-        complete_at=end,
-        section_hint=" to finish this section",
-    )
+    return _draft_by_section_lines(fname, lines, section, max_lines)
 
 
 #: `section` values that ask for the authors, not for a numbered section.
@@ -676,6 +692,65 @@ def _fetch_hint(name: str) -> str:
     )
 
 
+_EXPLICIT_REV_RE = re.compile(r"^(draft-[a-z0-9-]+)-(\d{2})$", re.ASCII)
+
+
+def _live_draft_fallback(  # noqa: PLR0911
+    name: str,
+    section: Optional[str],
+    start_line: Optional[int],
+    max_lines: int,
+    authors: bool,
+) -> Optional[str]:
+    """Fetch a draft live from the IETF archive when not cached locally."""
+    if not gather_enabled():
+        return None
+    clean = (
+        re.sub(
+            r"^https?://(?:(?:www\.)?ietf\.org/archive/id|datatracker\.ietf\.org/doc(?:/html)?)/",
+            "",
+            name.strip(),
+            flags=re.IGNORECASE,
+        )
+        .strip("/")
+        .removeprefix("drafts/")
+        .removesuffix(".txt")
+        .removesuffix(".html")
+    )
+    if not re.fullmatch(r"draft-[a-z0-9-]+", clean):
+        return None
+    from .. import live_lookup  # noqa: PLC0415
+    from ..live_lookup import draft_text  # noqa: PLC0415
+
+    rev_match = _EXPLICIT_REV_RE.fullmatch(clean)
+    if rev_match:
+        base, rev = rev_match.group(1), rev_match.group(2)
+    else:
+        base = normalize_draft_name(clean)
+        try:
+            status, _ = live_lookup.fetch_draft_status(base)
+        except live_lookup.LiveUnavailable:
+            return None
+        if status is None or not status.rev:
+            return None
+        rev = status.rev
+    try:
+        text = draft_text.fetch_draft_text(base, rev)
+    except live_lookup.LiveUnavailable:
+        return None
+    if not text:
+        return None
+    fname = f"{base}-{rev}.txt"
+    url = draft_text.archive_url(base, rev)
+    footer = f"\n_Live from {url} (not in local gather cache)._\n"
+    if authors:
+        return _render_authors_text(base, fname, text) + footer
+    lines = _split_lines(text)
+    if start_line is not None:
+        return _render_lines_window(fname, lines, start_line, max_lines, footer=footer)
+    return _draft_by_section_lines(fname, lines, section, max_lines, footer=footer)
+
+
 def tool_get_draft(
     name: str,
     section: Optional[str] = None,
@@ -685,6 +760,7 @@ def tool_get_draft(
     """The cached copy of draft `name` (its newest revision there): its outline,
     one section of it, or a verbatim line window. The owning WG's corpus is
     preferred; another corpus's copy is used only when the owner has none.
+    Falls back to the live IETF draft archive when gather/live lookups are on.
     `section="authors"` gives the parsed Authors' Addresses instead."""
     name = (name or "").strip()
     if not name:
@@ -703,11 +779,16 @@ def tool_get_draft(
             return _read_file_window(path, start_line, capped)
         return _draft_by_section(path, section, capped)
 
-    return _read_newest_draft(
-        name,
-        _render,
+    missing = "\x00draft-not-cached"
+    out = _read_newest_draft(name, _render, missing)
+    if out != missing:
+        return out
+    live = _live_draft_fallback(name, section, start_line, capped, authors)
+    if live is not None:
+        return live
+    return (
         f"No cached draft matching '{name}'. {_fetch_hint(name)}, or call "
-        "`list_corpora` to see what is available.",
+        "`list_corpora` to see what is available."
     )
 
 
@@ -1029,6 +1110,31 @@ def tool_draft_status(name: str) -> str:
     editor_line = _rfc_editor_line(status, history)
     if editor_line:
         lines.append(editor_line)
+    queue_item = live_lookup.fetch_queue_entry(status.name)
+    if queue_item is not None:
+        q_bits = [queue_item.disposition or "enqueued"]
+        if queue_item.clusters:
+            q_bits.append("cluster " + ", ".join(f"C{c}" for c in queue_item.clusters))
+        if queue_item.enqueued_at:
+            q_bits.append(f"enqueued {queue_item.enqueued_at[:10]}")
+        if queue_item.final_approvals is not None:
+            approved, total_app = queue_item.final_approvals
+            q_bits.append(f"AUTH48 approvals {approved}/{total_app}")
+        if queue_item.blocking_reasons:
+            q_bits.append("blocked: " + ", ".join(queue_item.blocking_reasons))
+        elif queue_item.pending_activities:
+            q_bits.append("pending: " + ", ".join(queue_item.pending_activities))
+        lines.append(f"- **RFC Editor queue (live):** {' · '.join(q_bits)}")
+        missing_refs = [
+            ref.target
+            for ref in queue_item.references
+            if ref.target and (not ref.received or ref.blocked)
+        ]
+        if missing_refs:
+            lines.append(
+                "- **Unreceived/blocked normative refs:** "
+                + ", ".join(f"`{r}`" for r in missing_refs[:10])
+            )
     if rfc_number:
         lines.append(f"- **RFC:** {rfc_number}")
     if status.intended_status:
@@ -1048,7 +1154,7 @@ def register(server: "MCPServer") -> None:
     register_tool(server, "list_drafts", tool_list_drafts, offline_read("List drafts"))
 
     @server.tool(
-        description=wire_description("get_draft", ""), **offline_read("Read draft")
+        description=wire_description("get_draft", ""), **gated_read("Read draft")
     )
     async def get_draft(
         name: str,
@@ -1507,6 +1613,80 @@ def tool_posted_drafts(  # noqa: PLR0913, PLR0917
     return "\n".join(lines)
 
 
+def tool_rfc_editor_queue(  # noqa: PLR0913, PLR0917
+    draft: Optional[str] = None,
+    group: Optional[str] = None,
+    stream: Optional[str] = None,
+    disposition: Optional[str] = None,
+    cluster: Optional[int] = None,
+    limit: int = 50,
+) -> str:
+    """Live RFC Editor publication queue (`queue.rfc-editor.org`), filterable by
+    `draft`, `group`, `stream`, `disposition` (e.g. `EDIT`, `AUTH48`, `MISSREF`),
+    or `cluster` number."""
+    from .. import live_lookup  # noqa: PLC0415
+
+    limit = max(1, min(limit, 100))
+    try:
+        snap = live_lookup.fetch_rfc_queue()
+    except live_lookup.LiveUnavailable as err:
+        return live_lookup.unreachable_note(
+            "the RFC Editor publication queue", err.tried_at
+        )
+
+    if draft:
+        canonical = normalize_draft_name(draft)
+        hit = snap.by_draft.get(canonical)
+        matched = [hit] if hit is not None else []
+    else:
+        g_filter = (group or "").strip().lower()
+        s_filter = (stream or "").strip().lower()
+        d_filter = (disposition or "").strip().lower()
+        matched = [
+            item
+            for item in snap.items
+            if (not g_filter or item.group.lower() == g_filter)
+            and (not s_filter or item.stream.lower() == s_filter)
+            and (not d_filter or item.disposition.lower() == d_filter)
+            and (cluster is None or cluster in item.clusters)
+        ]
+
+    lines = [
+        f"# RFC Editor publication queue — {len(matched)} matching draft(s)",
+        "",
+        f"- **Source:** {live_lookup.RFC_QUEUE_URL}",
+    ]
+    if snap.timestamp_iso:
+        lines.append(f"- **Queue snapshot:** {snap.timestamp_iso}")
+    lines.append("")
+    if not matched:
+        lines.append("_No drafts in the RFC Editor queue match the supplied filters._")
+    else:
+        for item in matched[:limit]:
+            rev = f"-{item.rev}" if item.rev else ""
+            rfc = f" (RFC {item.rfc_number})" if item.rfc_number else ""
+            meta_bits = [b for b in (item.disposition, item.group, item.stream) if b]
+            if item.clusters:
+                meta_bits.append(" ".join(f"C{c}" for c in item.clusters))
+            if item.final_approvals is not None:
+                a, t = item.final_approvals
+                meta_bits.append(f"approvals {a}/{t}")
+            if item.blocking_reasons:
+                meta_bits.append("blocked: " + ", ".join(item.blocking_reasons))
+            lines.append(
+                f"- `{item.name}{rev}`{rfc} — {' · '.join(meta_bits)}"
+                + (f": {item.title}" if item.title else "")
+            )
+        if len(matched) > limit:
+            lines.append(
+                f"\n_Showing first {limit} of {len(matched)} matching drafts; "
+                "narrow with `group`, `disposition`, `cluster`, or raise `limit`._"
+            )
+    lines.append("")
+    lines.append(live_lookup.age_stamp(snap.fetched_at))
+    return "\n".join(lines)
+
+
 def register_live(server: "MCPServer") -> None:
     register_tool(server, "draft_status", tool_draft_status, live_read("Draft status"))
     register_tool(
@@ -1514,4 +1694,10 @@ def register_live(server: "MCPServer") -> None:
     )
     register_tool(
         server, "posted_drafts", tool_posted_drafts, live_read("Posted drafts")
+    )
+    register_tool(
+        server,
+        "rfc_editor_queue",
+        tool_rfc_editor_queue,
+        live_read("RFC Editor queue"),
     )

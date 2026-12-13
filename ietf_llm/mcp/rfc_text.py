@@ -29,6 +29,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
+from ..config.service import gather_enabled
 from ..embeddings.query_model import accepted_query_model, stand_in_note
 from ..embeddings.search import embed_query, index_model
 from ..embeddings.search import search as _search
@@ -44,7 +45,7 @@ from ..singletons.rfc_rank import rank_documents
 from ..singletons.rfcs import rfc_num_to_name
 from ..store.corpus import store_capabilities
 from ..store.singleton import RFC_META, RFC_TEXT, pins_singletons
-from .annotations import offline_read
+from .annotations import gated_read, offline_read
 from .common import LooseParam, LooseStr, float_section_note, loose_str
 from .descriptions import wire_description
 from .offload import offload_tool
@@ -497,10 +498,42 @@ def tool_search_rfc_text(
     return "\n".join(out)
 
 
+def _live_rfc_fallback(number: str, section: Optional[str]) -> Optional[str]:
+    """Read an RFC live from rfc-editor.org when not in the local RFC text corpus."""
+    if not gather_enabled():
+        return None
+    file = rfc_file(number)
+    if not file:
+        return None
+    rfc_id = file.removeprefix("rfc").removesuffix(".txt")
+    from .. import live_lookup  # noqa: PLC0415
+    from . import drafts as mcp_drafts  # noqa: PLC0415
+
+    try:
+        text = live_lookup.fetch_rfc_text(rfc_id)
+    except live_lookup.LiveUnavailable:
+        return None
+    if not text:
+        return None
+    url = live_lookup.rfc_text_url(rfc_id)
+    status = status_note(number)
+    footer = f"\n_Live from {url} (not in local RFC text corpus)._\n"
+    lines = mcp_drafts._split_lines(text)
+    rendered = mcp_drafts._draft_by_section_lines(
+        f"RFC {rfc_id}{status}", lines, section, 2000, footer=footer
+    )
+    return rendered
+
+
 @pins_singletons(RFC_TEXT, RFC_META)
-def tool_get_rfc_section(number: str, section: Optional[str] = None) -> str:
+def tool_get_rfc_section(  # noqa: PLR0911
+    number: str, section: Optional[str] = None
+) -> str:
     rows = _outline(number)
     if not rows:
+        live = _live_rfc_fallback(number, section)
+        if live is not None:
+            return live
         if index_model(RFC_CORPUS) is None:
             return not_available("reading RFC sections")
         return (
@@ -544,7 +577,7 @@ def register(server: "MCPServer") -> None:
 
     @server.tool(
         description=wire_description("get_rfc_section", ""),
-        **offline_read("Read RFC section"),
+        **gated_read("Read RFC section"),
     )
     async def get_rfc_section(rfc: LooseStr, section: Optional[LooseStr] = None) -> str:
         """Read one section of an RFC from the local text corpus, offline.

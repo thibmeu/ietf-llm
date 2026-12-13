@@ -68,6 +68,13 @@ from .drafts import (
     fetch_draft_status,
     reconcile_active_drafts,
 )
+from .draft_text import (
+    fetch_draft_text,
+    fetch_ietfminutes,
+    fetch_rfc_text,
+    ietfminutes_urls,
+    rfc_text_url,
+)
 from .history import (
     StateChange,
     StateHistory,
@@ -96,6 +103,14 @@ from .meetings import (
     fetch_upcoming_meetings,
     is_interim_number,
     meeting_id_label,
+)
+from .rfc_queue import (
+    RFC_QUEUE_URL,
+    QueueItem,
+    QueueReference,
+    QueueSnapshot,
+    fetch_queue_entry,
+    fetch_rfc_queue,
 )
 
 __all__ = [
@@ -129,6 +144,18 @@ __all__ = [
     "Submission",
     "datatracker_today",
     "fetch_posted_drafts",
+    # Live text & RFC Editor queue
+    "fetch_draft_text",
+    "fetch_rfc_text",
+    "rfc_text_url",
+    "fetch_ietfminutes",
+    "ietfminutes_urls",
+    "RFC_QUEUE_URL",
+    "QueueItem",
+    "QueueReference",
+    "QueueSnapshot",
+    "fetch_rfc_queue",
+    "fetch_queue_entry",
     # Cache / rendering
     "LiveUnavailable",
     "age_stamp",

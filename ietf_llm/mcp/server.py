@@ -31,6 +31,7 @@ from . import (
     attendance,
     chunks,
     citations,
+    comments,
     corpus,
     debug_log,
     digest,
@@ -45,6 +46,7 @@ from . import (
     rfcs,
     search,
     shutdown,
+    skills,
     stdio,
     topic,
 )
@@ -271,6 +273,9 @@ SERVER_FEATURES: tuple[str, ...] = (
     "label-digest",  # read_digest(label=) — label-filtered issue/thread digests
     "person-attendance",  # person_attendance — plenary attendance for a person
     "meeting-agenda",  # meeting_agenda — full/multi-group IETF meeting agenda
+    "ietf-comments",  # format_ietf_comments — mnot/ietf-comments formatter + quote verifier
+    "rfc-editor-queue",  # rfc_editor_queue + draft_status queue enrichment
+    "skills-resources",  # read_skill + MCP skill resources and prompts
 )
 
 
@@ -432,6 +437,9 @@ def _register_tools(server: Any) -> None:
     groups.register(server)
     rfc_text.register(server)
     norms.register(server)
+    skills.register(server)
+    skills.register_resources_and_prompts(server)
+    comments.register(server)
     citations.register(server)
     digest.register(server)
     search.register(server)

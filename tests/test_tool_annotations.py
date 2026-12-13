@@ -30,7 +30,8 @@ _GATED_READ = "gated"
 #: name -> (title, hints). Grouped by the gate that registers the tool.
 ALWAYS_ON: dict[str, tuple[str, Any]] = {
     "find_citations": ("Find citations", _OFFLINE_READ),
-    "meetings": ("Meetings", _OFFLINE_READ),
+    # Falls back to unofficial ietfminutes.org auto-minutes behind the gather gate.
+    "meetings": ("Meetings", _GATED_READ),
     "read_digest": ("Read digest", _OFFLINE_READ),
     "grep_corpus": ("Grep corpus", _OFFLINE_READ),
     "search_corpus": ("Search corpus", _OFFLINE_READ),
@@ -48,20 +49,26 @@ ALWAYS_ON: dict[str, tuple[str, Any]] = {
     # `live=True` reads Datatracker.
     "overview": ("Corpus overview", _GATED_READ),
     "list_files": ("List corpus files", _OFFLINE_READ),
-    "get_group_info": ("Group info", _OFFLINE_READ),
+    # Resolves standalone public IETF mailing lists behind the gather gate.
+    "get_group_info": ("Group info", _GATED_READ),
     "list_milestones": ("List milestones", _OFFLINE_READ),
     "tally_positions": ("Tally positions", _OFFLINE_READ),
     "read_topic": ("Read topic", _OFFLINE_READ),
     "search_rfc_text": ("Search RFC text", _OFFLINE_READ),
-    "get_rfc_section": ("Read RFC section", _OFFLINE_READ),
+    # Falls back to live rfc-editor.org text behind the gather gate.
+    "get_rfc_section": ("Read RFC section", _GATED_READ),
     "list_drafts": ("List drafts", _OFFLINE_READ),
-    "get_draft": ("Read draft", _OFFLINE_READ),
+    # Falls back to live IETF draft archive behind the gather gate.
+    "get_draft": ("Read draft", _GATED_READ),
     "get_issue": ("Read issue or pull request", _OFFLINE_READ),
     "get_chunk_text": ("Read chunk", _OFFLINE_READ),
     "get_by_url": ("Resolve URL to corpus content", _OFFLINE_READ),
     "read_file_section": ("Read file section", _OFFLINE_READ),
     "read_ietf_interpretation_norms": ("IETF interpretation norms", _OFFLINE_READ),
     "read_ietf_participation_norms": ("IETF participation norms", _OFFLINE_READ),
+    "read_skill": ("Read bundled skill", _OFFLINE_READ),
+    # `verify_quotes=True` can read an uncached draft live behind the gather gate.
+    "format_ietf_comments": ("Format IETF comments", _GATED_READ),
 }
 
 #: Registered only when gather is enabled.
@@ -71,6 +78,7 @@ WHEN_GATHER: dict[str, tuple[str, Any]] = {
     "draft_status": ("Draft status", _LIVE_READ),
     "review_record": ("Review record", _LIVE_READ),
     "posted_drafts": ("Posted drafts", _LIVE_READ),
+    "rfc_editor_queue": ("RFC Editor queue", _LIVE_READ),
     "diff_draft": ("Diff draft", _LIVE_READ),
     "gather_status": ("Gather status", _OFFLINE_READ),
     # Writers: not read-only. Neither is destructive (see mcp/annotations.py).
@@ -154,7 +162,16 @@ def test_a_replica_with_gather_off_reports_nothing_open_world(
 
 def test_gated_tools_follow_the_gate(monkeypatch: pytest.MonkeyPatch) -> None:
     gated = {n for n, (_, spec) in ALWAYS_ON.items() if spec == _GATED_READ}
-    assert gated == {"get_rfc_info", "overview", "person_attendance"}
+    assert gated == {
+        "format_ietf_comments",
+        "get_draft",
+        "get_group_info",
+        "get_rfc_info",
+        "get_rfc_section",
+        "meetings",
+        "overview",
+        "person_attendance",
+    }
     for gather in (False, True):
         server = _build(monkeypatch, gather=gather, debug=False)
         by_name = {t.name: t for t in asyncio.run(server.list_tools())}

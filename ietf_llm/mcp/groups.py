@@ -9,9 +9,12 @@ offline.
 from __future__ import annotations
 
 import functools
+import re
 from typing import TYPE_CHECKING, Dict, List, Optional
+from urllib.parse import quote
 
 from ..config.registry import env_get
+from ..config.service import gather_enabled
 from ..embeddings.query_model import accepted_query_model, stand_in_note
 from ..embeddings.search import embed_query, index_model
 from ..embeddings.search import search as _search
@@ -20,7 +23,7 @@ from ..singletons import groups as mirror
 from ..singletons.catalog import not_gathered as no_catalog
 from ..singletons.catalog import render_efforts
 from ..store.singleton import CATALOG, GROUPS, pins_singletons
-from .annotations import offline_read
+from .annotations import gated_read, offline_read
 from .common import LooseParam
 from .wire import register_tool
 
@@ -245,6 +248,47 @@ def tool_find_efforts(
     return f"{out}\n\n{note}" if note else out
 
 
+_LIST_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,99}$", re.ASCII)
+
+
+def _standalone_mailing_list(acronym: str) -> Optional[str]:
+    """Resolve a standalone public IETF mailing list via Mailarchive stats API
+    when not found as a chartered group and live lookups are enabled."""
+    if not gather_enabled():
+        return None
+    name = acronym.strip().lower()
+    if not _LIST_NAME_RE.fullmatch(name):
+        return None
+    from ..live_lookup import age_stamp  # noqa: PLC0415
+    from ..live_lookup.cache import _cached_json  # noqa: PLC0415
+
+    url = f"https://mailarchive.ietf.org/api/v1/stats/msg_counts/?list={quote(name, safe='')}"
+    body, fetched, answered = _cached_json(url)
+    if not answered or not isinstance(body, dict):
+        return None
+    counts = body.get("msg_counts")
+    if not isinstance(counts, dict) or name not in counts:
+        return None
+    count = counts[name]
+    return "\n".join(
+        [
+            f"# {name} — standalone IETF mailing list",
+            "",
+            "Public IETF mailing list · not a chartered Working Group or Research Group.",
+            f"- **List address:** `{name}@ietf.org`",
+            f"- **Subscribe:** https://www.ietf.org/mailman/listinfo/{name}",
+            f"- **Archive:** https://mailarchive.ietf.org/arch/browse/{name}/",
+            (
+                f"- **Archived messages:** {count:,}"
+                if isinstance(count, int)
+                else f"- **Archived messages:** {count}"
+            ),
+            "",
+            age_stamp(fetched),
+        ]
+    )
+
+
 @pins_singletons(GROUPS)
 def tool_get_group_info(
     acronym: str, include_charter: bool = True, timeline: Optional[LooseParam] = ""
@@ -276,6 +320,10 @@ def tool_get_group_info(
     """
     when = (timeline or "").strip().lower()
     if not when:
+        if mirror.load_groups() is not None and mirror.get_group(acronym) is None:
+            ml = _standalone_mailing_list(acronym)
+            if ml is not None:
+                return ml
         return mirror.render_group(acronym, include_charter)
     if when == "all":
         return mirror.render_timeline(acronym, None)
@@ -327,7 +375,7 @@ def tool_list_milestones(
 
 def register(server: "MCPServer") -> None:
     register_tool(
-        server, "get_group_info", tool_get_group_info, offline_read("Group info")
+        server, "get_group_info", tool_get_group_info, gated_read("Group info")
     )
     register_tool(
         server, "list_milestones", tool_list_milestones, offline_read("List milestones")

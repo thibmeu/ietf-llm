@@ -189,6 +189,20 @@ DESCRIPTIONS: Dict[str, str] = {
         "Return recent per-request timing telemetry lines from this stdio "
         "session's debug log."
     ),
+    "format_ietf_comments": (
+        "Format and validate draft review comments (`discuss`, `comments`, "
+        "`nits`) in mnot/ietf-comments Markdown format; optionally set "
+        "`verify_quotes=True` to check `>` blockquotes verbatim against the draft."
+    ),
+    "rfc_editor_queue": (
+        "Live RFC Editor publication queue (`queue.rfc-editor.org`), filterable "
+        "by `draft`, `group`, `stream`, `disposition` (`EDIT`, `AUTH48`, "
+        "`MISSREF`), or `cluster`."
+    ),
+    "read_skill": (
+        "Read a bundled IETF skill or reference file by relative path (with "
+        "`start_line`/`max_lines` pagination). Omit `path` to list all paths."
+    ),
 }
 
 
