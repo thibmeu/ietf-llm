@@ -28,7 +28,9 @@ from typing import Any, Callable, Dict, Optional, Tuple
 
 from ..config.registry import env_get
 from ..paths import get_cache_dir, get_index_dir, readable_corpus_name
-from ..store.corpus import get_corpus_store, store_capabilities
+from ..store.corpus import store_capabilities
+from .banners import _inflight_refresh_note
+from .guards import resolve_current
 
 _DEFAULT_TTL = 300.0
 _MAX_ENTRIES = 256
@@ -104,12 +106,10 @@ def _corpus_fingerprint(wg: str) -> Optional[Tuple[Any, ...]]:
         return None
     if wg == "rfcs":
         return _rfc_singleton_fingerprint()
-    from ..gather import runner as gather_runner  # noqa: PLC0415
-
-    if gather_runner.local_inflight(wg):
+    if _inflight_refresh_note(wg) is not None:
         return None
     if store_capabilities().stages_versions:
-        version = get_corpus_store().resolve_current(wg)
+        version = resolve_current(wg)
         return ("cloud", wg, version) if version else None
     cache_root = get_cache_dir()
     sentinel = _stat_sig(os.path.join(cache_root, wg, "last-gathered"))

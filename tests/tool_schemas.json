@@ -423,6 +423,151 @@
         "openWorldHint": false
       }
     },
+    "format_ietf_comments": {
+      "name": "format_ietf_comments",
+      "title": "Format IETF comments",
+      "description": "Format and validate draft review comments (`discuss`, `comments`, `nits`) in mnot/ietf-comments Markdown format; optionally set `verify_quotes=True` to check `>` blockquotes verbatim against the draft.",
+      "inputSchema": {
+        "properties": {
+          "draft": {
+            "title": "Draft",
+            "type": "string"
+          },
+          "discuss": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Discuss"
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Comments"
+          },
+          "nits": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Nits"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          },
+          "reviewer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reviewer"
+          },
+          "cc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cc"
+          },
+          "intro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Intro"
+          },
+          "verify_quotes": {
+            "default": false,
+            "title": "Verify Quotes",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "draft"
+        ],
+        "title": "format_ietf_commentsArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "format_ietf_commentsOutput",
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Format IETF comments",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
     "gather_status": {
       "name": "gather_status",
       "title": "Gather status",
@@ -691,7 +836,7 @@
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
-        "openWorldHint": false
+        "openWorldHint": true
       }
     },
     "get_group_info": {
@@ -752,7 +897,7 @@
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
-        "openWorldHint": false
+        "openWorldHint": true
       }
     },
     "get_issue": {
@@ -934,7 +1079,7 @@
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
-        "openWorldHint": false
+        "openWorldHint": true
       }
     },
     "get_session_log": {
@@ -1476,7 +1621,7 @@
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
-        "openWorldHint": false
+        "openWorldHint": true
       }
     },
     "overview": {
@@ -1965,6 +2110,66 @@
         "openWorldHint": false
       }
     },
+    "read_skill": {
+      "name": "read_skill",
+      "title": "Read bundled skill",
+      "description": "Read a bundled IETF skill or reference file by relative path (with `start_line`/`max_lines` pagination). Omit `path` to list all paths.",
+      "inputSchema": {
+        "properties": {
+          "path": {
+            "default": "",
+            "title": "Path",
+            "type": "string"
+          },
+          "start_line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Start Line"
+          },
+          "max_lines": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Lines"
+          }
+        },
+        "title": "read_skillArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "read_skillOutput",
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Read bundled skill",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
     "read_topic": {
       "name": "read_topic",
       "title": "Read topic",
@@ -2098,6 +2303,102 @@
       },
       "annotations": {
         "title": "Review record",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    "rfc_editor_queue": {
+      "name": "rfc_editor_queue",
+      "title": "RFC Editor queue",
+      "description": "Live RFC Editor publication queue (`queue.rfc-editor.org`), filterable by `draft`, `group`, `stream`, `disposition` (`EDIT`, `AUTH48`, `MISSREF`), or `cluster`.",
+      "inputSchema": {
+        "properties": {
+          "draft": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Draft"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Group"
+          },
+          "stream": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Stream"
+          },
+          "disposition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Disposition"
+          },
+          "cluster": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cluster"
+          },
+          "limit": {
+            "default": 50,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "title": "rfc_editor_queueArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "rfc_editor_queueOutput",
+        "type": "object"
+      },
+      "annotations": {
+        "title": "RFC Editor queue",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
@@ -3184,6 +3485,151 @@
         "openWorldHint": false
       }
     },
+    "format_ietf_comments": {
+      "name": "format_ietf_comments",
+      "title": "Format IETF comments",
+      "description": "Format and validate draft review comments (`discuss`, `comments`, `nits`) in mnot/ietf-comments Markdown format; optionally set `verify_quotes=True` to check `>` blockquotes verbatim against the draft.",
+      "inputSchema": {
+        "properties": {
+          "draft": {
+            "title": "Draft",
+            "type": "string"
+          },
+          "discuss": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Discuss"
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Comments"
+          },
+          "nits": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Nits"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          },
+          "reviewer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reviewer"
+          },
+          "cc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cc"
+          },
+          "intro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Intro"
+          },
+          "verify_quotes": {
+            "default": false,
+            "title": "Verify Quotes",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "draft"
+        ],
+        "title": "format_ietf_commentsArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "format_ietf_commentsOutput",
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Format IETF comments",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
     "get_by_url": {
       "name": "get_by_url",
       "title": "Resolve URL to corpus content",
@@ -4422,6 +4868,66 @@
       },
       "annotations": {
         "title": "IETF participation norms",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    "read_skill": {
+      "name": "read_skill",
+      "title": "Read bundled skill",
+      "description": "Read a bundled IETF skill or reference file by relative path (with `start_line`/`max_lines` pagination). Omit `path` to list all paths.",
+      "inputSchema": {
+        "properties": {
+          "path": {
+            "default": "",
+            "title": "Path",
+            "type": "string"
+          },
+          "start_line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Start Line"
+          },
+          "max_lines": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Lines"
+          }
+        },
+        "title": "read_skillArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "properties": {
+          "result": {
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "read_skillOutput",
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Read bundled skill",
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,

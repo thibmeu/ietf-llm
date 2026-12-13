@@ -76,6 +76,8 @@ EXEMPT: dict[str, str] = {
     "posted_drafts": "live Datatracker lookup",
     "diff_draft": "live IETF archive lookup, gather-gated",
     "meeting_schedule": "live Datatracker lookup",
+    "meeting_agenda": "live Datatracker lookup",
+    "rfc_editor_queue": "live RFC Editor publication queue lookup",
     "start_gather": "writes; gather control plane",
     "stop_gather": "writes; gather control plane",
     "gather_status": "reads the control plane, not the corpus tree",
@@ -88,6 +90,8 @@ EXEMPT: dict[str, str] = {
     "person_attendance": "attendance singleton (tests/test_cloud_singletons.py)",
     "read_ietf_interpretation_norms": "static text, no corpus",
     "read_ietf_participation_norms": "static text, no corpus",
+    "read_skill": "static packaged skill/reference text, no corpus",
+    "format_ietf_comments": "formats caller-supplied review comments",
 }
 
 #: tool -> argument sets to call it with (several where a mode reads a
