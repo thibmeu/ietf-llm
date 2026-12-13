@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import datetime
 import re
-from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import quote
 
 from ..net.datatracker import API_BASE, SITE, _uri_id
@@ -368,3 +369,250 @@ def fetch_upcoming_meetings(
     ]
     upcoming.sort(key=lambda m: (m.date, m.number))
     return upcoming, fetched, None
+
+
+@dataclass
+class AgendaSession:
+    """One active session on a meeting agenda, rendered venue-local."""
+
+    group: str
+    name: str
+    local_date: str  # YYYY-MM-DD in venue timezone (or UTC fallback)
+    weekday: str  # e.g. "Mon"
+    start_local: str  # HH:MM
+    end_local: str  # HH:MM
+    tz_abbrev: str
+    start_utc: str
+    duration: Optional[str]
+    room: Optional[str]
+    bof: bool
+    agenda_url: Optional[str]
+
+
+@dataclass
+class MeetingAgenda:
+    """Filtered sessions for one IETF (or interim) meeting plus Datatracker links."""
+
+    meeting: str
+    label: str
+    time_zone: str
+    agenda_url: str
+    upcoming_url: str
+    sessions: List[AgendaSession] = field(default_factory=list)
+    not_found: List[str] = field(default_factory=list)
+    total_matched: int = 0
+    truncated: bool = False
+
+
+_AGENDA_MAX_SESSIONS = 100
+
+
+def _resolve_current_ietf_meeting() -> (
+    Tuple[Optional[str], Optional[str], datetime.datetime, Optional[str]]
+):
+    """Resolve the current or next numbered IETF meeting.
+
+    Returns `(meeting_number, time_zone, fetched_at, error)`.
+    """
+    cutoff = (_now_utc() - datetime.timedelta(days=7)).date().isoformat()
+    rows, fetched, answered = listing(
+        f"{API_BASE}/meeting/meeting/?type=ietf&date__gte={cutoff}&limit=10&format=json",
+        max_pages=1,
+    )
+    if not answered:
+        return (
+            None,
+            None,
+            fetched,
+            unreachable_note("upcoming IETF meetings", fetched),
+        )
+    now = _now_utc()
+    candidates = [
+        m
+        for m in rows
+        if m.get("number") is not None and isinstance(m.get("date"), str)
+    ]
+    candidates.sort(key=lambda m: str(m.get("date") or ""))
+    chosen: Optional[Dict[str, Any]] = None
+    for mtg in candidates:
+        days = mtg.get("days")
+        length = days if isinstance(days, int) and days > 0 else 7
+        tz = str(mtg.get("time_zone") or "")
+        if _still_upcoming("ietf", str(mtg.get("date") or ""), length, tz, now):
+            chosen = mtg
+            break
+    if chosen is None and candidates:
+        chosen = candidates[0]
+    if chosen is None:
+        return (
+            None,
+            None,
+            fetched,
+            f"No current or upcoming IETF meeting found; see {SITE}/meeting/upcoming",
+        )
+    tz_raw = chosen.get("time_zone")
+    tz_name = tz_raw if isinstance(tz_raw, str) and tz_raw else None
+    return str(chosen["number"]), tz_name, fetched, None
+
+
+def _agenda_rows(agenda: Any, meeting: str) -> Optional[List[Dict[str, Any]]]:
+    """Extract the row list from Datatracker's `agenda.json` (list or dict)."""
+    if isinstance(agenda, list):
+        return [r for r in agenda if isinstance(r, dict)]
+    if isinstance(agenda, dict):
+        direct = agenda.get(meeting)
+        if isinstance(direct, list):
+            return [r for r in direct if isinstance(r, dict)]
+        for value in agenda.values():
+            if isinstance(value, list):
+                return [r for r in value if isinstance(r, dict)]
+    return None
+
+
+def _row_acronym(raw: Dict[str, Any]) -> str:
+    group = raw.get("group")
+    if isinstance(group, str):
+        return group.strip().lower()
+    if isinstance(group, dict):
+        return str(group.get("acronym") or "").strip().lower()
+    return ""
+
+
+def fetch_meeting_agenda(
+    meeting: str = "",
+    groups: Optional[Sequence[str]] = None,
+    date: Optional[str] = None,
+) -> Tuple[Optional[MeetingAgenda], datetime.datetime, Optional[str]]:
+    """Fetch live sessions for one IETF meeting (or interim) from Datatracker.
+
+    Omit `meeting` to auto-resolve the current or upcoming numbered IETF
+    meeting. Optionally filter by `groups` (list of acronyms) and/or venue-local
+    `date` (`YYYY-MM-DD`).
+    """
+    meeting = str(meeting or "").strip()
+    auto_tz: Optional[str] = None
+    if not meeting:
+        resolved, auto_tz, fetched, error = _resolve_current_ietf_meeting()
+        if error or not resolved:
+            return None, fetched, error
+        meeting = resolved
+    elif is_interim_number(meeting):
+        meeting = meeting.lower()
+    label = meeting_id_label(meeting)
+
+    agenda_endpoint = f"{SITE}/meeting/{meeting}/agenda.json"
+    if auto_tz is not None:
+        agenda, fetched, answered = _cached_json(agenda_endpoint)
+        tz_name: Optional[str] = auto_tz
+    else:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_agenda = pool.submit(_cached_json, agenda_endpoint)
+            f_tz = pool.submit(_meeting_timezone, meeting)
+            agenda, fetched, answered = f_agenda.result()
+            tz_name = f_tz.result()
+
+    if not answered:
+        return None, fetched, unreachable_note(f"the agenda for {label}", fetched)
+    if agenda is None:
+        return (
+            None,
+            fetched,
+            f"No published agenda for {label}; see "
+            f"{SITE}/meeting/{meeting}/agenda/ or {SITE}/meeting/upcoming",
+        )
+    rows = _agenda_rows(agenda, meeting)
+    if rows is None:
+        return (
+            None,
+            fetched,
+            f"No published agenda for {label}; see "
+            f"{SITE}/meeting/{meeting}/agenda/ or {SITE}/meeting/upcoming",
+        )
+
+    zone = _resolve_zone(tz_name)
+    effective_tz = tz_name if (tz_name and zone is not None) else "UTC"
+    live_rows = [r for r in rows if _is_live_row(r)]
+
+    wanted: List[str] = []
+    if groups:
+        seen_g: set[str] = set()
+        for g in groups:
+            norm = g.strip().lower()
+            if norm and norm not in seen_g:
+                seen_g.add(norm)
+                wanted.append(norm)
+    wanted_set = set(wanted) if wanted else None
+    present = {ac for r in live_rows if (ac := _row_acronym(r))}
+    not_found = [g for g in wanted if g not in present]
+
+    matched: List[AgendaSession] = []
+    for raw in live_rows:
+        ac = _row_acronym(raw)
+        if wanted_set is not None and ac not in wanted_set:
+            continue
+        start_utc_dt = _parse_utc(str(raw.get("start") or ""))
+        duration_raw = raw.get("duration")
+        duration_str = str(duration_raw) if isinstance(duration_raw, str) else None
+        end_utc_dt = (
+            start_utc_dt + _parse_duration(duration_str or "") if start_utc_dt else None
+        )
+        if start_utc_dt and zone is not None:
+            start_local_dt = start_utc_dt.astimezone(zone)
+            end_local_dt = end_utc_dt.astimezone(zone) if end_utc_dt else None
+            tz_abbrev = start_local_dt.tzname() or effective_tz
+        else:
+            start_local_dt = start_utc_dt
+            end_local_dt = end_utc_dt
+            tz_abbrev = "UTC" if start_utc_dt else ""
+        local_day = start_local_dt.strftime("%Y-%m-%d") if start_local_dt else ""
+        if date and local_day != date:
+            continue
+        matched.append(
+            AgendaSession(
+                group=ac,
+                name=str(raw.get("name") or ""),
+                local_date=local_day,
+                weekday=start_local_dt.strftime("%a") if start_local_dt else "",
+                start_local=start_local_dt.strftime("%H:%M") if start_local_dt else "",
+                end_local=end_local_dt.strftime("%H:%M") if end_local_dt else "",
+                tz_abbrev=tz_abbrev,
+                start_utc=(
+                    start_utc_dt.strftime("%Y-%m-%dT%H:%MZ") if start_utc_dt else ""
+                ),
+                duration=duration_str,
+                room=(
+                    str(raw["location"])
+                    if isinstance(raw.get("location"), str) and raw["location"]
+                    else None
+                ),
+                bof=bool(raw.get("is_bof") or raw.get("bof")),
+                agenda_url=(
+                    str(raw["agenda"])
+                    if isinstance(raw.get("agenda"), str) and raw["agenda"]
+                    else None
+                ),
+            )
+        )
+    matched.sort(key=lambda s: (s.start_utc, s.group, s.name))
+    total = len(matched)
+    truncated = total > _AGENDA_MAX_SESSIONS
+    agenda_url = (
+        f"{SITE}/meeting/{meeting}/agenda/?show={quote(','.join(wanted), safe=',')}"
+        if wanted
+        else f"{SITE}/meeting/{meeting}/agenda/"
+    )
+    return (
+        MeetingAgenda(
+            meeting=meeting,
+            label=label,
+            time_zone=effective_tz,
+            agenda_url=agenda_url,
+            upcoming_url=f"{SITE}/meeting/upcoming",
+            sessions=matched[:_AGENDA_MAX_SESSIONS],
+            not_found=not_found,
+            total_matched=total,
+            truncated=truncated,
+        ),
+        fetched,
+        None,
+    )

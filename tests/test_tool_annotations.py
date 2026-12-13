@@ -67,6 +67,7 @@ ALWAYS_ON: dict[str, tuple[str, Any]] = {
 #: Registered only when gather is enabled.
 WHEN_GATHER: dict[str, tuple[str, Any]] = {
     "meeting_schedule": ("Meeting schedule", _LIVE_READ),
+    "meeting_agenda": ("Meeting agenda", _LIVE_READ),
     "draft_status": ("Draft status", _LIVE_READ),
     "review_record": ("Review record", _LIVE_READ),
     "posted_drafts": ("Posted drafts", _LIVE_READ),

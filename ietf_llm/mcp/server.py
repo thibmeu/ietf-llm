@@ -270,6 +270,7 @@ SERVER_FEATURES: tuple[str, ...] = (
     "draft-diff",  # diff_draft — what changed between two revisions of a draft
     "label-digest",  # read_digest(label=) — label-filtered issue/thread digests
     "person-attendance",  # person_attendance — plenary attendance for a person
+    "meeting-agenda",  # meeting_agenda — full/multi-group IETF meeting agenda
 )
 
 

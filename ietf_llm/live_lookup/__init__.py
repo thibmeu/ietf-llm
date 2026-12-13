@@ -87,8 +87,11 @@ from .submissions import (
     fetch_posted_drafts,
 )
 from .meetings import (
+    AgendaSession,
+    MeetingAgenda,
     MeetingSession,
     UpcomingMeeting,
+    fetch_meeting_agenda,
     fetch_meeting_sessions,
     fetch_upcoming_meetings,
     is_interim_number,
@@ -97,8 +100,11 @@ from .meetings import (
 
 __all__ = [
     # Meetings
+    "AgendaSession",
+    "MeetingAgenda",
     "MeetingSession",
     "UpcomingMeeting",
+    "fetch_meeting_agenda",
     "fetch_meeting_sessions",
     "fetch_upcoming_meetings",
     "is_interim_number",

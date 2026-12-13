@@ -21,7 +21,7 @@ from ..paths import (
 )
 from .annotations import live_read, offline_read
 from .banners import with_freshness
-from .common import LooseParam
+from .common import LooseParam, date_refusal
 from .guards import corpus_files_dir, requires_corpus
 from .wire import register_tool
 
@@ -357,6 +357,95 @@ def _render_meeting_sessions(corpus: str, meeting: str) -> str:
     return "\n".join(lines)
 
 
+def tool_meeting_agenda(
+    meeting: Optional[LooseParam] = "",
+    groups: Optional[List[str]] = None,
+    date: Optional[str] = None,
+) -> str:
+    """Live sessions at one IETF meeting (or interim) from Datatracker plus the
+    clickable Datatracker agenda URL. Omit `meeting` to resolve the current or
+    next IETF meeting automatically; filter by `groups` (acronyms) and/or
+    venue-local `date` (`YYYY-MM-DD`). Cancelled/rescheduled slots are omitted.
+    """
+    from .. import live_lookup  # noqa: PLC0415
+
+    meeting_id = str(meeting or "").strip()
+    if meeting_id and not (
+        meeting_id.isdigit() or live_lookup.is_interim_number(meeting_id)
+    ):
+        return (
+            "Provide a numbered IETF meeting (e.g. `126`) or an interim id "
+            "(e.g. `interim-2026-aipref-05`), or omit `meeting` for the current "
+            "or upcoming IETF meeting."
+        )
+    if date:
+        refusal = date_refusal(date, None)
+        if refusal:
+            return refusal
+    if groups is not None:
+        if len(groups) > 50:
+            return "Pass at most 50 group acronyms in `groups`."
+        for group in groups:
+            if not valid_corpus_name(group.strip().lower()):
+                return f"'{group}' is not a valid group acronym."
+
+    agenda, fetched, error = live_lookup.fetch_meeting_agenda(
+        meeting=meeting_id,
+        groups=groups,
+        date=(date or "").strip() or None,
+    )
+    if error or agenda is None:
+        return error or "Could not load meeting agenda."
+
+    lines = [
+        f"# {agenda.label} agenda ({agenda.time_zone})",
+        "",
+        f"- **Datatracker agenda:** {agenda.agenda_url}",
+        f"- **Upcoming meetings:** {agenda.upcoming_url}",
+    ]
+    if agenda.not_found:
+        lines.append(
+            "- **No active session at this meeting:** "
+            + ", ".join(f"`{g}`" for g in agenda.not_found)
+        )
+    lines.append("")
+    if not agenda.sessions:
+        lines.append("_No active sessions match the supplied filters._")
+    else:
+        current_day = ""
+        for sess in agenda.sessions:
+            day_label = (
+                f"{sess.weekday} {sess.local_date}".strip()
+                if sess.local_date
+                else "Unscheduled"
+            )
+            if day_label != current_day:
+                current_day = day_label
+                lines.append(f"## {day_label}")
+            when = (
+                f"{sess.start_local}–{sess.end_local} {sess.tz_abbrev}".strip()
+                if sess.start_local
+                else "TBD"
+            )
+            bof_tag = " [BoF]" if sess.bof else ""
+            room = f" · {sess.room}" if sess.room else ""
+            title = (
+                f" — {sess.name}"
+                if sess.name and sess.name.lower() != sess.group
+                else ""
+            )
+            link = f" · <{sess.agenda_url}>" if sess.agenda_url else ""
+            lines.append(f"- **{when}** `{sess.group}`{bof_tag}{title}{room}{link}")
+        if agenda.truncated:
+            lines.append(
+                f"\n_Showing first {len(agenda.sessions)} of {agenda.total_matched} "
+                "matching sessions; narrow with `groups` or `date`._"
+            )
+    lines.append("")
+    lines.append(live_lookup.age_stamp(fetched))
+    return "\n".join(lines)
+
+
 def register(server: "MCPServer") -> None:
     register_tool(server, "meetings", tool_meetings, offline_read("Meetings"))
 
@@ -364,4 +453,7 @@ def register(server: "MCPServer") -> None:
 def register_live(server: "MCPServer") -> None:
     register_tool(
         server, "meeting_schedule", tool_meeting_schedule, live_read("Meeting schedule")
+    )
+    register_tool(
+        server, "meeting_agenda", tool_meeting_agenda, live_read("Meeting agenda")
     )
